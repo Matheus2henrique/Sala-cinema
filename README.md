@@ -15,6 +15,23 @@ npm run dev
 ```
 Abra o endereço informado pelo Vite (normalmente http://localhost:5173).
 
+## Publicar o front no GitHub Pages
+O front já está configurado para publicação via pacote `gh-pages` (branch `gh-pages` do repositório).
+
+```bash
+cd frontend
+npm install
+npm run deploy
+```
+
+O script `predeploy` faz o build (`tsc -b && vite build`) e o `deploy` envia o conteúdo de `frontend/dist` para a branch `gh-pages` (o `--dotfiles` garante a publicação do `.nojekyll`).
+
+Depois, no GitHub: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `gh-pages` / `(root)`**.
+
+O front ficará em: `https://matheus2henrique.github.io/Sala-cinema/`
+
+> O `base` do Vite (`frontend/vite.config.ts`) deve continuar igual ao nome do repositório. Se o repositório mudar de nome, atualize `base` e faça novo deploy.
+
 ## Executar a API
 ```bash
 cd backend

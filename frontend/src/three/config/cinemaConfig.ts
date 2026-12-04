@@ -27,8 +27,8 @@ export const cinemaConfig = {
     firstRowZ: -4.0,
     /** Centro da tela: referência da câmera e do cálculo de distância. */
     screenPosition: { x: 0, y: 3.45, z: -10.58 },
-    /** Meia-largura útil do piso (as poltronas chegam a ±6,97). */
-    halfWidth: 7.5,
+    /** Meia-largura útil do piso (as poltronas chegam a ±7,56). */
+    halfWidth: 8.6,
     /** Início do piso plano frontal, atrás da tela. */
     frontFloorStartZ: -13,
     /** Fundo da sala, atrás da última fileira. */

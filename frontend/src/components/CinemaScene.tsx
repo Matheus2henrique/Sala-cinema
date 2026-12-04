@@ -127,15 +127,15 @@ function Auditorium() {
     <spotLight position={[0,9,-7]} angle={0.75} penumbra={0.8} intensity={95} color="#dce8ff" castShadow />
     <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
     <Floor />
-    <mesh position={[0,3.1,-10.8]}><boxGeometry args={[13.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
-    <mesh position={[0,3.45,-10.58]}><planeGeometry args={[11.8,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
-    <mesh position={[0,0.3,-10.3]}><boxGeometry args={[13.5,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
+    <mesh position={[0,3.1,-10.8]}><boxGeometry args={[17.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
+    <mesh position={[0,3.45,-10.58]}><planeGeometry args={[13.4,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    <mesh position={[0,0.3,-10.3]}><boxGeometry args={[17.4,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
     {SEATS.map(seat => {
       const position = getSeatPosition(seat)
       return <Chair key={seat.id} id={seat.id} x={position.x} y={position.y} z={position.z} selected={selected===seat.id} occupied={seat.occupied} vip={seat.category==='vip'} kind={seat.kind} />
     })}
     {/* Paredes altas o bastante para cobrir a última fileira (2,47 m) */}
-    {[-7.6,7.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
+    {[-8.6,8.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
     <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
     <CameraRig />
   </>

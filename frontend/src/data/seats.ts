@@ -74,7 +74,7 @@ export const SEATS: Seat[] = ROW_LAYOUT.map(({ row, columns }, rowIndex) => {
   /* A fileira A (rowIndex 0) fica em z negativo, junto à tela: a inversão
      2D↔3D do projeto de referência é corrigida aqui. */
   const z = getRowZ(rowIndex)
-  return columns.map((mapColumn, index) => {
+  return columns.map((mapColumn, index): Seat => {
     const number = index + 1
     const id = `${row}${String(number).padStart(2, '0')}`
     return {
