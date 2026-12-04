@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+}
+
+model Movie {
+  id          String    @id @default(cuid())
+  title       String
+  synopsis    String?
+  durationMin Int
+  rating      String?
+  posterUrl   String?
+  sessions    Session[]
+  createdAt   DateTime  @default(now())
+}
+
+model Cinema {
+  id        String   @id @default(cuid())
+  name      String
+  address   String
+  rooms     Room[]
+  createdAt DateTime @default(now())
+}
+
+model Room {
+  id          String    @id @default(cuid())
+  cinemaId    String
+  name        String
+  modelUrl    String?
+  screenX     Float     @default(0)
+  screenY     Float     @default(3.4)
+  screenZ     Float     @default(-10.58)
+  cinema      Cinema    @relation(fields: [cinemaId], references: [id])
+  seats       Seat[]
+  sessions    Session[]
+}
+
+model Seat {
+  id        String   @id @default(cuid())
+  roomId    String
+  row       String
+  number    Int
+  x         Float
+  y         Float
+  z         Float
+  category  String   @default("standard")
+  room      Room     @relation(fields: [roomId], references: [id])
+  bookings  ReservationSeat[]
+  @@unique([roomId, row, number])
+}
+
+model Session {
+  id           String        @id @default(cuid())
+  movieId      String
+  roomId       String
+  startsAt     DateTime
+  language     String        @default("Legendado")
+  basePrice    Decimal       @db.Decimal(10, 2)
+  movie        Movie         @relation(fields: [movieId], references: [id])
+  room         Room          @relation(fields: [roomId], references: [id])
+  reservations Reservation[]
+}
+
+model Reservation {
+  id        String             @id @default(cuid())
+  userId    String
+  sessionId String
+  status    ReservationStatus @default(PENDING)
+  expiresAt DateTime?
+  total     Decimal            @db.Decimal(10, 2)
+  user      User               @relation(fields: [userId], references: [id])
+  session   Session            @relation(fields: [sessionId], references: [id])
+  seats     ReservationSeat[]
+  createdAt DateTime           @default(now())
+}
+
+model ReservationSeat {
+  id            String      @id @default(cuid())
+  reservationId String
+  seatId        String
+  price         Decimal     @db.Decimal(10, 2)
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  seat          Seat         @relation(fields: [seatId], references: [id])
+  @@unique([reservationId, seatId])
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  reservationId String   @unique
+  provider      String
+  providerRef   String?
+  amount        Decimal  @db.Decimal(10, 2)
+  status        String   @default("PENDING")
+  createdAt     DateTime @default(now())
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}

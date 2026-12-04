@@ -1,0 +1,145 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { ContactShadows } from '@react-three/drei'
+import { Suspense, useMemo } from 'react'
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { SEATS, getSeat, ROWS } from '../data/seats'
+import { useCinemaStore } from '../store/useCinemaStore'
+import { cinemaConfig } from '../three/config/cinemaConfig'
+import {
+  getRowBackZ,
+  getRowHeight,
+  getRowZ,
+  getSeatPosition,
+  getViewerCameraPosition,
+} from '../three/utils/rowGeometry'
+
+/* Geometrias compartilhadas por todas as poltronas (evita criar 263x a mesma forma) */
+const GEO = {
+  cushion: new RoundedBoxGeometry(0.62, 0.16, 0.62, 2, 0.05),
+  back: new RoundedBoxGeometry(0.62, 0.56, 0.16, 2, 0.05),
+  head: new RoundedBoxGeometry(0.44, 0.16, 0.14, 2, 0.04),
+  arm: new RoundedBoxGeometry(0.1, 0.12, 0.52, 2, 0.04),
+  leg: new THREE.CylinderGeometry(0.045, 0.055, 0.34, 10),
+  cup: new THREE.CylinderGeometry(0.05, 0.045, 0.03, 12),
+}
+const DARK_MAT = new THREE.MeshStandardMaterial({ color: '#25252c', roughness: 0.65 })
+const METAL_MAT = new THREE.MeshStandardMaterial({ color: '#5f6069', roughness: 0.4, metalness: 0.55 })
+const bodyCache = new Map<string, THREE.MeshStandardMaterial>()
+const bodyMat = (color: string) => {
+  let m = bodyCache.get(color)
+  if (!m) { m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.04 }); bodyCache.set(color, m) }
+  return m
+}
+
+/* Poltrona moderna voltada para a tela (-z): estofado, encosto com encosto de cabeça, braços e porta-copo */
+function Chair({ x, y, z, id, selected, occupied, vip, kind }: {x:number;y:number;z:number;id:string;selected:boolean;occupied:boolean;vip:boolean;kind:string}) {
+  const setSelected = useCinemaStore(s => s.setSelected)
+  const color = occupied ? '#3c3c43' : selected ? '#d8384f' : kind === 'wheelchair' ? '#2f6fd0' : kind === 'companion' ? '#d9d9de' : vip ? '#a85b38' : '#8e2435'
+  const body = bodyMat(color)
+  /* O grupo inteiro acompanha a elevação da fileira (plano: seção 6) */
+  return <group position={[x,y,z]} onClick={(e) => { e.stopPropagation(); setSelected(id) }}>
+    <mesh geometry={GEO.leg} material={METAL_MAT} position={[-0.24,0.17,0.02]} />
+    <mesh geometry={GEO.leg} material={METAL_MAT} position={[0.24,0.17,0.02]} />
+    <mesh geometry={GEO.cushion} material={body} position={[0,0.42,-0.1]} castShadow />
+    <mesh geometry={GEO.back} material={body} position={[0,0.76,0.2]} rotation={[0.12,0,0]} castShadow />
+    <mesh geometry={GEO.head} material={body} position={[0,1,0.24]} rotation={[0.12,0,0]} />
+    {[-0.35,0.35].map(sx => <group key={sx}>
+      <mesh geometry={GEO.arm} material={DARK_MAT} position={[sx,0.56,-0.06]} />
+      <mesh geometry={GEO.cup} material={DARK_MAT} position={[sx,0.63,0.12]} />
+    </group>)}
+  </group>
+}
+
+function CameraRig() {
+  const selected = useCinemaStore(s => s.selected)
+  const { camera } = useThree()
+  const target = useMemo(() => new THREE.Vector3(), [])
+  const desired = useMemo(() => new THREE.Vector3(), [])
+  const lookPoint = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, delta) => {
+    const seat = getSeat(selected)
+    /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
+    const eye = getViewerCameraPosition(seat)
+    desired.set(eye.x, eye.y, eye.z)
+    target.set(
+      cinemaConfig.room.screenPosition.x,
+      cinemaConfig.room.screenPosition.y,
+      cinemaConfig.room.screenPosition.z,
+    )
+    /* Exponencial suave: ~750 ms para 95% do percurso, sem saltos */
+    const ease = 1 - Math.exp(-delta * 4)
+    camera.position.lerp(desired, ease)
+    lookPoint.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position)
+    lookPoint.lerp(target, ease)
+    camera.lookAt(lookPoint)
+  })
+  return null
+}
+
+/**
+ * Piso em plataformas por fileira (Estratégia B do plano, seção 7):
+ * piso frontal plano, um degrau por fileira e patamar do fundo.
+ * A altura vem sempre de getRowHeight — mesma regra das poltronas e da câmera.
+ */
+function Floor() {
+  const spacing = cinemaConfig.floor.rowSpacing
+  const halfWidth = cinemaConfig.room.halfWidth
+  const rowCount = ROWS.length
+
+  const steps = useMemo(() => {
+    const list: Array<{ z: number; depth: number; height: number }> = []
+    /* Piso frontal plano: da tela até o fim da fileira A (elevação zero) */
+    const frontStart = cinemaConfig.room.frontFloorStartZ
+    const frontEnd = getRowBackZ(0)
+    list.push({ z: (frontStart + frontEnd) / 2, depth: frontEnd - frontStart, height: 0 })
+    /* Degraus: fileira B até a última */
+    for (let i = 1; i < rowCount; i++) {
+      list.push({ z: getRowZ(i), depth: spacing, height: getRowHeight(i) })
+    }
+    /* Patamar do fundo da sala */
+    const lastBack = getRowBackZ(rowCount - 1)
+    const backEnd = cinemaConfig.room.backZ
+    list.push({ z: (lastBack + backEnd) / 2, depth: backEnd - lastBack, height: getRowHeight(rowCount - 1) })
+    return list
+  }, [rowCount, spacing])
+
+  return <>
+    {steps.map((step, index) => {
+      const top = Math.max(step.height, 0)
+      const boxHeight = top + 0.1
+      return (
+        <mesh key={index} position={[0, top - boxHeight / 2, step.z]} receiveShadow>
+          <boxGeometry args={[halfWidth * 2 + 1, boxHeight, step.depth]} />
+          <meshStandardMaterial color="#171920" roughness={0.95} />
+        </mesh>
+      )
+    })}
+  </>
+}
+
+function Auditorium() {
+  const selected = useCinemaStore(s => s.selected)
+  return <>
+    <color attach="background" args={['#090b10']} />
+    <fog attach="fog" args={['#090b10', 18, 46]} />
+    <ambientLight intensity={0.7} />
+    <spotLight position={[0,9,-7]} angle={0.75} penumbra={0.8} intensity={95} color="#dce8ff" castShadow />
+    <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
+    <Floor />
+    <mesh position={[0,3.1,-10.8]}><boxGeometry args={[13.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
+    <mesh position={[0,3.45,-10.58]}><planeGeometry args={[11.8,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    <mesh position={[0,0.3,-10.3]}><boxGeometry args={[13.5,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
+    {SEATS.map(seat => {
+      const position = getSeatPosition(seat)
+      return <Chair key={seat.id} id={seat.id} x={position.x} y={position.y} z={position.z} selected={selected===seat.id} occupied={seat.occupied} vip={seat.category==='vip'} kind={seat.kind} />
+    })}
+    {/* Paredes altas o bastante para cobrir a última fileira (2,47 m) */}
+    {[-7.6,7.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
+    <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
+    <CameraRig />
+  </>
+}
+export default function CinemaScene() {
+  return <div className="scene-canvas"><Canvas shadows camera={{ position:[0,1.34,4.62], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div></div>
+}
