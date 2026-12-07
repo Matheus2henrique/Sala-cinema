@@ -20,6 +20,25 @@ export const cinemaConfig = {
     eyeHeightAboveFloor: 1.15,
   },
 
+  /**
+   * Modelo3D das poltronas (`cinema-seat.glb`), que nasceu como um módulo
+   * de 3 peças e é recortado para uma poltrona em runtime.
+   * Ver `three/utils/singleSeat.ts`.
+   */
+  seat: {
+    /**
+     * Escala em X para casar o passo do modelo (0,56 m) com o passo do mapa
+     * (0,72 m): 0,72 / 0,56 = 1,2857. É essa escala que faz os apoios de
+     * braço de poltronas vizinhas coincidirem, como no módulo original.
+     */
+    modelScaleX: 1.2857142857142858,
+    /**
+     * O GLB foi modelado olhando para +Z (encosto em −Z) e a tela fica em
+     * −Z: meia volta em Y para as poltronas encararem a tela.
+     */
+    modelRotationY: Math.PI,
+  },
+
   room: {
     /** Primeira fileira, mais próxima da tela. */
     firstRow: 'A',

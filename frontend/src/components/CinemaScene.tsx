@@ -1,11 +1,14 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { ContactShadows } from '@react-three/drei'
-import { Suspense, useMemo } from 'react'
+import { ContactShadows, useGLTF } from '@react-three/drei'
+import { Component, Suspense, useLayoutEffect, useMemo } from 'react'
+import type { ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { SEATS, getSeat, ROWS } from '../data/seats'
+import { SEATS, getSeat, ROWS, type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 import { cinemaConfig } from '../three/config/cinemaConfig'
+import { buildSingleSeat } from '../three/utils/singleSeat'
+import { seatMaterial, seatState, type SeatState } from '../three/utils/seatMaterial'
 import {
   getRowBackZ,
   getRowHeight,
@@ -49,6 +52,109 @@ function Chair({ x, y, z, id, selected, occupied, vip, kind }: {x:number;y:numbe
       <mesh geometry={GEO.cup} material={DARK_MAT} position={[sx,0.63,0.12]} />
     </group>)}
   </group>
+}
+
+/* O modelo começa a baixar assim que este módulo carrega — o App importa
+   CinemaScene estaticamente —, para que a sala não fique sem poltronas
+   enquanto o usuário escolhe o filme. */
+useGLTF.preload(`${import.meta.env.BASE_URL}cinema-seat.glb`)
+
+/**
+ * Uma poltrona do modelo GLB na posição da grade.
+ *
+ * `rotation-y` e `scale-x` moram no mesmo grupo: a meia volta vira a peça
+ * para a tela (o GLB olha para +Z) e a escala em X compensa a diferença de
+ * passo entre o módulo (0,56 m) e o mapa (0,72 m). Ambas têm determinante
+ * positivo, então a ordem não inverte o sentido das faces.
+ */
+function SeatModel({ seat, state, template }: { seat: Seat; state: SeatState; template: THREE.Group }) {
+  const setSelected = useCinemaStore(s => s.setSelected)
+  const position = getSeatPosition(seat)
+
+  /* Um Object3D por poltrona (transformação própria). Geometria e texturas
+     continuam compartilhadas com o template. */
+  const object = useMemo(() => template.clone(), [template])
+
+  /* Material original de cada malha, capturado na primeira passada — quando
+     o clone ainda carrega o do template (`Mesh.copy` copia `material` por
+     referência). Em `userData` não funciona: o clone reescreve userData via
+     JSON e o Material viraria um objeto puro. */
+  const bases = useMemo(() => new WeakMap<THREE.Mesh, THREE.Material>(), [object])
+
+  /* Troca de material antes da pintura: nenhum frame com a cor errada. */
+  useLayoutEffect(() => {
+    object.traverse(child => {
+      if (!(child instanceof THREE.Mesh)) return
+      if (Array.isArray(child.material)) return
+      /* Na primeira passada o clone ainda carrega o material do template. */
+      const current = child.material as THREE.Material
+      let base = bases.get(child)
+      if (!base) {
+        base = current
+        bases.set(child, base)
+      }
+      child.material = seatMaterial(base, state)
+    })
+  }, [object, bases, state])
+
+  return (
+    <group
+      position={[position.x, position.y, position.z]}
+      rotation-y={cinemaConfig.seat.modelRotationY}
+      scale-x={cinemaConfig.seat.modelScaleX}
+      onClick={(e) => { e.stopPropagation(); setSelected(seat.id) }}
+    >
+      <primitive object={object} />
+    </group>
+  )
+}
+
+/** Carrega o GLB, recorta uma poltrona e monta a grade. */
+function ModelSeats() {
+  const selected = useCinemaStore(s => s.selected)
+  const gltf = useGLTF(`${import.meta.env.BASE_URL}cinema-seat.glb`)
+  const template = useMemo(() => buildSingleSeat(gltf.scene), [gltf])
+
+  return <>
+    {SEATS.map(seat => (
+      <SeatModel
+        key={seat.id}
+        seat={seat}
+        state={seatState(seat, selected === seat.id)}
+        template={template}
+      />
+    ))}
+  </>
+}
+
+/** Cadeira procedural: fica no lugar só se o GLB não carregar. */
+function ProceduralSeats() {
+  const selected = useCinemaStore(s => s.selected)
+  return <>
+    {SEATS.map(seat => {
+      const position = getSeatPosition(seat)
+      return (
+        <Chair
+          key={seat.id}
+          id={seat.id}
+          x={position.x}
+          y={position.y}
+          z={position.z}
+          selected={selected === seat.id}
+          occupied={seat.occupied}
+          vip={seat.category === 'vip'}
+          kind={seat.kind}
+        />
+      )
+    })}
+  </>
+}
+
+/** Se o modelo falhar (ex.: 404 no GitHub Pages), a sala não pode ficar vazia. */
+class ModelFallback extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
 function CameraRig() {
@@ -119,7 +225,6 @@ function Floor() {
 }
 
 function Auditorium() {
-  const selected = useCinemaStore(s => s.selected)
   return <>
     <color attach="background" args={['#090b10']} />
     <fog attach="fog" args={['#090b10', 18, 46]} />
@@ -130,10 +235,14 @@ function Auditorium() {
     <mesh position={[0,3.1,-10.8]}><boxGeometry args={[17.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
     <mesh position={[0,3.45,-10.58]}><planeGeometry args={[13.4,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
     <mesh position={[0,0.3,-10.3]}><boxGeometry args={[17.4,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
-    {SEATS.map(seat => {
-      const position = getSeatPosition(seat)
-      return <Chair key={seat.id} id={seat.id} x={position.x} y={position.y} z={position.z} selected={selected===seat.id} occupied={seat.occupied} vip={seat.category==='vip'} kind={seat.kind} />
-    })}
+    {/* Poltronas do modelo GLB. Enquanto o arquivo carrega a sala fica sem
+        poltronas (o download já começou no boot); se ele falhar, valem as
+        cadeiras procedurais. */}
+    <ModelFallback fallback={<ProceduralSeats />}>
+      <Suspense fallback={null}>
+        <ModelSeats />
+      </Suspense>
+    </ModelFallback>
     {/* Paredes altas o bastante para cobrir a última fileira (2,47 m) */}
     {[-8.6,8.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
     <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
