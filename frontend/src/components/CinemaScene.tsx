@@ -17,7 +17,7 @@ import {
   getViewerCameraPosition,
 } from '../three/utils/rowGeometry'
 
-/* Geometrias compartilhadas por todas as poltronas (evita criar 263x a mesma forma) */
+/* Geometrias compartilhadas por todas as poltronas (evita criar 269x a mesma forma) */
 const GEO = {
   cushion: new RoundedBoxGeometry(0.62, 0.16, 0.62, 2, 0.05),
   back: new RoundedBoxGeometry(0.62, 0.56, 0.16, 2, 0.05),
@@ -164,15 +164,23 @@ function CameraRig() {
   const desired = useMemo(() => new THREE.Vector3(), [])
   const lookPoint = useMemo(() => new THREE.Vector3(), [])
   useFrame((_, delta) => {
-    const seat = getSeat(selected)
-    /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
-    const eye = getViewerCameraPosition(seat)
-    desired.set(eye.x, eye.y, eye.z)
-    target.set(
-      cinemaConfig.room.screenPosition.x,
-      cinemaConfig.room.screenPosition.y,
-      cinemaConfig.room.screenPosition.z,
-    )
+    if (selected) {
+      /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
+      const eye = getViewerCameraPosition(getSeat(selected))
+      desired.set(eye.x, eye.y, eye.z)
+      target.set(
+        cinemaConfig.room.screenPosition.x,
+        cinemaConfig.room.screenPosition.y,
+        cinemaConfig.room.screenPosition.z,
+      )
+    } else {
+      /* Nenhuma poltrona escolhida: vista de cima da sala inteira — poltronas
+         e tela no mesmo quadro. Foco no meio da sala, não na tela, senão as
+         fileiras do fundo sairiam para fora do enquadramento. */
+      const { overviewPosition, overviewTarget } = cinemaConfig.viewer
+      desired.set(overviewPosition.x, overviewPosition.y, overviewPosition.z)
+      target.set(overviewTarget.x, overviewTarget.y, overviewTarget.z)
+    }
     /* Exponencial suave: ~750 ms para 95% do percurso, sem saltos */
     const ease = 1 - Math.exp(-delta * 4)
     camera.position.lerp(desired, ease)
@@ -227,7 +235,10 @@ function Floor() {
 function Auditorium() {
   return <>
     <color attach="background" args={['#090b10']} />
-    <fog attach="fog" args={['#090b10', 18, 46]} />
+    {/* Nevoeiro afasta o fundo do quadro. Na vista de cima a câmera fica a
+        ~33 m da tela, então o alcance precisa ser maior que o da vista da
+        poltrona (onde nada passa de ~21 m) para a tela não sumir. */}
+    <fog attach="fog" args={['#090b10', 24, 75]} />
     <ambientLight intensity={0.7} />
     <spotLight position={[0,9,-7]} angle={0.75} penumbra={0.8} intensity={95} color="#dce8ff" castShadow />
     <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
@@ -243,12 +254,16 @@ function Auditorium() {
         <ModelSeats />
       </Suspense>
     </ModelFallback>
-    {/* Paredes altas o bastante para cobrir a última fileira (2,47 m) */}
+    {/* Paredes altas o bastante para cobrir a última fileira (2,64 m) */}
     {[-8.6,8.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
     <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
     <CameraRig />
   </>
 }
 export default function CinemaScene() {
-  return <div className="scene-canvas"><Canvas shadows camera={{ position:[0,1.34,4.62], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div></div>
+  /* A câmera nasce já na vista de cima: o CinemaScene só monta ao entrar na
+     etapa de assentos, então não há voo de entrada — a prévia abre parada na
+     sala inteira e desce para a poltrona no primeiro clique. */
+  const { overviewPosition } = cinemaConfig.viewer
+  return <div className="scene-canvas"><Canvas shadows camera={{ position:[overviewPosition.x, overviewPosition.y, overviewPosition.z], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div></div>
 }

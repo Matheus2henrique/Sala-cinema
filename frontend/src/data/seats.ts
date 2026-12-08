@@ -7,7 +7,7 @@ export type Seat = {
   /** Índice da fileira: 0 = fileira A (mais baixa, próxima à tela). */
   rowIndex: number
   number: number
-  /** Coluna visual do mapa (1 a 22), incluindo os espaços dos corredores. */
+  /** Coluna visual do mapa (1 a 23), incluindo os espaços dos corredores. */
   mapColumn: number
   x: number
   z: number
@@ -21,43 +21,70 @@ const cols = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
 /**
- * Layout em grade de 22 colunas, adotado do projeto de referência
- * (`cinevista-arquivos-alterados`): fileiras de larguras diferentes, bloco
- * principal + bloco lateral separados por corredor, e fileiras A e B em bloco
- * único.
+ * Fileira vazia que faz o corredor entre `B` e `C`.
+ *
+ * Ocupa uma posição em `ROW_LAYOUT` sem gerar poltronas: o mapa 2D desenha a
+ * faixa do corredor e o piso 3D ganha um degrau vazio entre os dois blocos,
+ * mantendo `rowIndex` (e portanto `getRowZ`) como única fonte de profundidade.
+ */
+export const AISLE_ROW = ''
+
+/**
+ * Layout em grade de 23 colunas — a grade é definida pela fileira `O`, que é
+ * a mais longe da tela e ocupa as 23 colunas.
+ *
+ * Referência de alinhamento: cada fileira começa na coluna da poltrona
+ * indicada da fileira `O` (os espaços sem poltrona não contam no total):
+ *
+ * | Fileiras  | Início (col. de O) | Bloco 1 | Corredor        | Bloco 2 | Total |
+ * | --------- | ------------------ | ------- | --------------- | ------- | ----- |
+ * | O         | 1                  | 23      | —               | —       | 23    |
+ * | N … I     | 2                  | 15      | 2 vazios        | 4       | 19    |
+ * | H … D     | 2                  | 15      | 2 vazios        | 2       | 17    |
+ * | C         | 3                  | 13      | 1 vazio         | 3 + 2   | 18    |
+ * | corredor  | —                  | —       | fileira vazia entre C e B | — | 0   |
+ * | B         | 4                  | 16      | —               | —       | 16    |
+ * | A         | 5                  | 13      | —               | —       | 13    |
+ *
+ * A é a mais próxima da tela (o percurso das fileiras termina nela).
  *
  * Ordenado da frente (A, junto à tela) para o fundo (O) — assim `rowIndex`
  * alimenta direto `getRowZ()` e o mapa 2D e a cena 3D compartilham a mesma
  * ordem de fileiras.
  */
 export const ROW_LAYOUT: Array<{ row: string; columns: number[] }> = [
-  { row: 'A', columns: cols(6, 17) },
-  { row: 'B', columns: cols(3, 18) },
-  { row: 'C', columns: [...cols(4, 15), 20, 21] },
-  { row: 'D', columns: [...cols(1, 14), 20, 21] },
-  { row: 'E', columns: [...cols(1, 14), 20, 21] },
-  { row: 'F', columns: [...cols(1, 14), 20, 21] },
-  { row: 'G', columns: [...cols(1, 14), 20, 21] },
-  { row: 'H', columns: [...cols(1, 14), 20, 21] },
-  { row: 'I', columns: [...cols(1, 13), 19, 20, 21, 22] },
-  { row: 'J', columns: [...cols(1, 14), 19, 20, 21, 22] },
-  { row: 'K', columns: [...cols(1, 14), 19, 20, 21, 22] },
-  { row: 'L', columns: [...cols(1, 14), 19, 20, 21, 22] },
-  { row: 'M', columns: [...cols(1, 14), 19, 20, 21, 22] },
-  { row: 'N', columns: [...cols(1, 14), 19, 20, 21, 22] },
-  { row: 'O', columns: cols(1, 22) },
+  { row: 'A', columns: cols(5, 17) },
+  { row: 'B', columns: cols(4, 19) },
+  { row: AISLE_ROW, columns: [] },
+  { row: 'C', columns: [...cols(3, 15), ...cols(17, 21)] },
+  { row: 'D', columns: [...cols(2, 16), ...cols(19, 20)] },
+  { row: 'E', columns: [...cols(2, 16), ...cols(19, 20)] },
+  { row: 'F', columns: [...cols(2, 16), ...cols(19, 20)] },
+  { row: 'G', columns: [...cols(2, 16), ...cols(19, 20)] },
+  { row: 'H', columns: [...cols(2, 16), ...cols(19, 20)] },
+  { row: 'I', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'J', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'K', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'L', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'M', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'N', columns: [...cols(2, 16), ...cols(19, 22)] },
+  { row: 'O', columns: cols(1, 23) },
 ]
 
-/** Total de colunas da grade visual. */
-export const MAP_COLUMNS = 22
-/** Coluna central da grade: coluna 11,5 fica em x = 0. */
+/** Total de colunas da grade visual (largura da fileira O). */
+export const MAP_COLUMNS = 23
+/** Coluna central da grade: coluna 12 fica em x = 0. */
 const MAP_CENTER = (1 + MAP_COLUMNS) / 2
 /** Distância entre poltronas = passo entre colunas do mapa. */
 const SPACING = 0.72
 
 export const ROWS = ROW_LAYOUT.map(({ row }) => row)
 
-/** Fileira C: fileira de acessibilidade (cadeirante + acompanhante) */
+/**
+ * Fileira C: fileira de acessibilidade (cadeirante + acompanhante).
+ * As 18 poltronas da fileira seguem a numeração da esquerda para a direita;
+ * as 12 primeiras recebem o tipo de acessibilidade e o resto fica padrão.
+ */
 const C_KINDS: SeatKind[] = [
   'companion', 'wheelchair', 'wheelchair', 'companion', 'companion', 'wheelchair',
   'companion', 'wheelchair', 'companion', 'companion', 'wheelchair', 'wheelchair',

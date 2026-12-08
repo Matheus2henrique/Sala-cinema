@@ -18,6 +18,19 @@ export const cinemaConfig = {
   viewer: {
     /** Altura dos olhos acima do piso local da fileira, em metros. */
     eyeHeightAboveFloor: 1.15,
+
+    /**
+     * Vista de cima da sala, exibida ao entrar em "Escolher poltrona" (nenhuma
+     * poltrona escolhida): a câmera fica atrás do fundo e bem acima de tudo,
+     * olhando para o meio da sala. O enquadramento cabe a tela (z −10,58) e as
+     * 15 fileiras (z −4 a +11, com o corredor entre C e B) com margem nas
+     * laterais.
+     *
+     * `overviewTarget` é o ponto de foco — não a tela — para que a sala inteira
+     * caia no quadro em vez de só o fundo.
+     */
+    overviewPosition: { x: 0, y: 15, z: 20 },
+    overviewTarget: { x: 0, y: 2, z: -3 },
   },
 
   /**
@@ -46,7 +59,7 @@ export const cinemaConfig = {
     firstRowZ: -4.0,
     /** Centro da tela: referência da câmera e do cálculo de distância. */
     screenPosition: { x: 0, y: 3.45, z: -10.58 },
-    /** Meia-largura útil do piso (as poltronas chegam a ±7,56). */
+    /** Meia-largura útil do piso (as poltronas chegam a ±7,92). */
     halfWidth: 8.6,
     /** Início do piso plano frontal, atrás da tela. */
     frontFloorStartZ: -13,

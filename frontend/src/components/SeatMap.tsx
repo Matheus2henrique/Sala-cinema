@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ROWS, SEATS, type Seat } from '../data/seats'
+import { AISLE_ROW, ROWS, SEATS, type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 
 /** Ordem de exibição: fundo (O) no topo, fileira A embaixo, encostada na tela */
@@ -79,7 +79,13 @@ export default function SeatMap() {
       </div>
 
       <div className="seat-grid">
-        {DISPLAY_ROWS.map(row => (
+        {DISPLAY_ROWS.map(row => row === AISLE_ROW ? (
+          /* Fileira vazia: o corredor entre C e B (sem poltronas) */
+          <div className="seat-row aisle" key="aisle" aria-hidden="true">
+            <span className="row-label" />
+            <i />
+          </div>
+        ) : (
           <div className="seat-row" key={row}>
             <span className="row-label">{row}</span>
             {(SEATS_BY_ROW.get(row) ?? []).map(seat => (
