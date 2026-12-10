@@ -36,7 +36,7 @@ export const MOVIES: Movie[] = [
     synopsis:
       'Paul Atreides enfrenta o preço do poder nas areias de Arrakis enquanto profecias e alianças entram em colapso.',
     session: { time: '21:15', room: 'Sala 02', format: 'Legendado' },
-    trailer: { youtubeId: 'vRq6txB8Ifo', start: 38 },
+    trailer: { youtubeId: 'vRq6txB8Ifo'},
   },
 ]
 
