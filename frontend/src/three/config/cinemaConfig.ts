@@ -59,6 +59,9 @@ export const cinemaConfig = {
     firstRowZ: -4.0,
     /** Centro da tela: referência da câmera e do cálculo de distância. */
     screenPosition: { x: 0, y: 3.45, z: -10.58 },
+    /** Dimensões do plano da tela: compartilhadas pelo telão3D e pelo
+        trailer (iframe) para cobrirem exatamente o mesmo retângulo. */
+    screenSize: { width: 13.4, height: 5.65 },
     /** Meia-largura útil do piso (as poltronas chegam a ±7,92). */
     halfWidth: 8.6,
     /** Início do piso plano frontal, atrás da tela. */

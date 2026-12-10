@@ -4,6 +4,7 @@ import { Component, Suspense, useLayoutEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import ScreenTrailer from '../components/ScreenTrailer'
 import { SEATS, getSeat, ROWS, type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 import { cinemaConfig } from '../three/config/cinemaConfig'
@@ -244,7 +245,11 @@ function Auditorium() {
     <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
     <Floor />
     <mesh position={[0,3.1,-10.8]}><boxGeometry args={[17.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
-    <mesh position={[0,3.45,-10.58]}><planeGeometry args={[13.4,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    <mesh position={[cinemaConfig.room.screenPosition.x, cinemaConfig.room.screenPosition.y, cinemaConfig.room.screenPosition.z]}><planeGeometry args={[cinemaConfig.room.screenSize.width, cinemaConfig.room.screenSize.height]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    {/* Trailer do filme no telão: iframe do YouTube projetado no plano da
+        tela. Monta com a sala, então já roda ao entrar na etapa de assentos,
+        sem exigir a escolha de uma poltrona. */}
+    <ScreenTrailer />
     <mesh position={[0,0.3,-10.3]}><boxGeometry args={[17.4,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
     {/* Poltronas do modelo GLB. Enquanto o arquivo carrega a sala fica sem
         poltronas (o download já começou no boot); se ele falhar, valem as

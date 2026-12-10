@@ -7,6 +7,8 @@ export type Movie = {
   poster: string
   synopsis: string
   session: { time: string; room: string; format: string }
+  /** Trailer exibido no telão3D durante a escolha de assentos. */
+  trailer: { youtubeId: string; start?: number }
 }
 
 export const MOVIES: Movie[] = [
@@ -21,6 +23,7 @@ export const MOVIES: Movie[] = [
     synopsis:
       'Uma ameaça sem precedentes reúne os heróis restantes em uma batalha para decidir o destino do universo.',
     session: { time: '20:30', room: 'Sala 01', format: 'Legendado' },
+    trailer: { youtubeId: 'OCvR-nay2K0' },
   },
   {
     id: 'duna-3',
@@ -33,6 +36,7 @@ export const MOVIES: Movie[] = [
     synopsis:
       'Paul Atreides enfrenta o preço do poder nas areias de Arrakis enquanto profecias e alianças entram em colapso.',
     session: { time: '21:15', room: 'Sala 02', format: 'Legendado' },
+    trailer: { youtubeId: 'vRq6txB8Ifo', start: 38 },
   },
 ]
 
