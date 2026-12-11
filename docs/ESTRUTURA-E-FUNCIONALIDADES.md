@@ -47,7 +47,7 @@ cinevista-project/
 │   │   │   └── useCinemaStore.ts  # Estado global (Zustand)
 │   │   ├── data/
 │   │   │   ├── movies.ts          # Filmes mockados
-│   │   │   └── seats.ts           # Layout das 15 fileiras + geração dos assentos
+│   │   │   └── seats.ts           # Layout das 15 fileiras + corredor + geração dos assentos
 │   │   └── three/
 │   │       ├── config/
 │   │       │   └── cinemaConfig.ts  # Fonte única da geometria da sala
@@ -134,7 +134,7 @@ Componente defensivo para imagens externas: mantém um estado `failed`; se o `<i
 
 **Geração dos dados (`seats.ts`):**
 
-- `ROW_LAYOUT` descreve **15 fileiras (A→O)** e quais colunas visuais cada uma ocupa numa grade de **22 colunas**. As larguras variam por fileira, criando o desenho de corredores: fileira A e B em bloco único, fileiras C–N com bloco principal + bloco lateral separado por corredor, fileira O ocupando as 22 colunas.
+- `ROW_LAYOUT` descreve **15 fileiras (A→O)** mais **uma fileira vazia (o corredor entre C e B)**, e quais colunas visuais cada uma ocupa numa grade de **23 colunas** — a grade é definida pela fileira `O`, que é a mais longe da tela e ocupa as 23 colunas. As larguras variam por fileira, criando o desenho dos corredores, sempre alinhadas à coluna de referência da fileira `O`: fileiras `N`–`I` começam na coluna 2 (15 poltronas + 2 vazios + 4), `H`–`D` começam na coluna 2 (15 + 2 vazios + 2), `C` na coluna 3 (13 + 1 vazio + 3 + 2), `B` na coluna 4 (16 poltronas) e `A` na coluna 5 (13 poltronas, encostando na tela).
 - A partir do layout, `SEATS` é gerado programaticamente para cada coluna:
   - `id` = `${row}${number padded}` → `D06`
   - `x` = `(mapColumn - centro) * 0.72` → coordenada 3D derivada **diretamente da coluna do mapa**, garantindo que o que está alinhado visualmente no 2D também fique alinhado no 3D
@@ -142,11 +142,12 @@ Componente defensivo para imagens externas: mantém um estado `failed`; se o `<i
   - `category` = `row === 'A' ? 'vip' : 'standard'` → **fileira A inteira é VIP**
   - `kind` = na **fileira C**, um array `C_KINDS` alterna `wheelchair` (cadeirante) e `companion` (acompanhante) → **fileira de acessibilidade**
   - `occupied` = pertence a um `Set` de 39 ids fixos → **assentos "vendidos" no protótipo**
-- Total: 15 fileiras, ~263 poltronas, todas derivadas de uma única fonte.
+- Total: 15 fileiras + 1 corredor, 269 poltronas, todas derivadas de uma única fonte.
 
 **Renderização (`SeatMap.tsx`):**
 
 - `DISPLAY_ROWS` inverte as fileiras (fundo `O` no topo, `A` embaixo encostada na `TELA`) — é a convenção visual dos mapas de cinema.
+- A fileira vazia (`AISLE_ROW`) renderiza uma faixa tracejada no lugar das poltronas: é o **corredor entre C e B**. Como ela ocupa uma posição em `ROW_LAYOUT`, o mesmo espaço vira um degrau vazio no piso 3D.
 - Os assentos são agrupados num `Map<row, Seat[]>` no nível do módulo (calculado **uma vez**, não a cada render).
 - Cada assento é um `<button>` posicionado via `gridColumn: mapColumn + 1` (o `+1` compensa a coluna do rótulo da fileira). O CSS Grid cuida do alinhamento.
 - Estados visuais: `occupied` (✕, `disabled`), `chosen` (selecionado), `vip`, `wheelchair` (♿), `companion` (A).
@@ -169,7 +170,7 @@ const GEO = { cushion, back, head, arm, leg, cup }   // criados UMA vez
 const bodyMat = (color) => ...                        // cache Map<cor, material>
 ```
 
-Como há ~263 poltronas, cada uma reutiliza as mesmas geometrias e os materiais cacheados por cor — em vez de instanciar 263 cópias da mesma forma.
+Como há 269 poltronas, cada uma reutiliza as mesmas geometrias e os materiais cacheados por cor — em vez de instanciar 269 cópias da mesma forma.
 
 **b) `<Chair/>` — a poltrona**
 
@@ -206,7 +207,7 @@ Implementa a "Estratégia B" do doc técnico: um piso frontal plano (da tela at�
 - `fog` e cor de fundo `#090b10` dão profundidade ao escuro da sala.
 - Parede da tela (caixa), tela (plano claro) e boca de palco.
 - Mapeia `SEATS` → `<Chair/>`, usando `getSeatPosition(seat)` para herdar a elevação da fileira.
-- Paredes laterais altas o bastante para cobrir a última fileira (2,47 m).
+- Paredes laterais altas o bastante para cobrir a última fileira (2,64 m).
 - `ContactShadows` do drei para sombra de contato suave.
 - `<CameraRig/>` ao final.
 

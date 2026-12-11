@@ -43,6 +43,19 @@ model Room {
   screenX     Float     @default(0)
   screenY     Float     @default(3.4)
   screenZ     Float     @default(-10.58)
+  /**
+   * Trailer exibido no telão3D desta sala. Guardado como ID do YouTube
+   * (11 caracteres); quando vazio, o front usa o trailer do filme.
+   */
+  trailerYoutubeId String?
+  /**
+   * Ordem e composição das poltronas (fileiras e assentos), no formato do
+   * painel admin: `{ rows: [{ label, aisle, seats: [...] }] }`.
+   * `null` = sala sem layout salvo (o front usa o layout padrão).
+   */
+  seatLayout  Json?
+  /** Sala ativa: apenas uma deve ter `true` por vez (gerenciado pelo service). */
+  isActive    Boolean   @default(false)
   cinema      Cinema    @relation(fields: [cinemaId], references: [id])
   seats       Seat[]
   sessions    Session[]

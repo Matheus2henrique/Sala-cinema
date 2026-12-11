@@ -74,9 +74,9 @@ export const ROW_LAYOUT: Array<{ row: string; columns: number[] }> = [
 /** Total de colunas da grade visual (largura da fileira O). */
 export const MAP_COLUMNS = 23
 /** Coluna central da grade: coluna 12 fica em x = 0. */
-const MAP_CENTER = (1 + MAP_COLUMNS) / 2
+export const MAP_CENTER = (1 + MAP_COLUMNS) / 2
 /** Distância entre poltronas = passo entre colunas do mapa. */
-const SPACING = 0.72
+export const SPACING = 0.72
 
 export const ROWS = ROW_LAYOUT.map(({ row }) => row)
 

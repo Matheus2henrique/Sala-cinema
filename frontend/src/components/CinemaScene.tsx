@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import ScreenTrailer from '../components/ScreenTrailer'
-import { SEATS, getSeat, ROWS, type Seat } from '../data/seats'
+import { type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 import { cinemaConfig } from '../three/config/cinemaConfig'
 import { buildSingleSeat } from '../three/utils/singleSeat'
@@ -110,14 +110,15 @@ function SeatModel({ seat, state, template }: { seat: Seat; state: SeatState; te
   )
 }
 
-/** Carrega o GLB, recorta uma poltrona e monta a grade. */
+/** Carrega o GLB, recorta uma poltrona e monta a grade da sala ativa. */
 function ModelSeats() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   const gltf = useGLTF(`${import.meta.env.BASE_URL}cinema-seat.glb`)
   const template = useMemo(() => buildSingleSeat(gltf.scene), [gltf])
 
   return <>
-    {SEATS.map(seat => (
+    {seats.map(seat => (
       <SeatModel
         key={seat.id}
         seat={seat}
@@ -131,8 +132,9 @@ function ModelSeats() {
 /** Cadeira procedural: fica no lugar só se o GLB não carregar. */
 function ProceduralSeats() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   return <>
-    {SEATS.map(seat => {
+    {seats.map(seat => {
       const position = getSeatPosition(seat)
       return (
         <Chair
@@ -160,14 +162,16 @@ class ModelFallback extends Component<{ children: ReactNode; fallback: ReactNode
 
 function CameraRig() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   const { camera } = useThree()
   const target = useMemo(() => new THREE.Vector3(), [])
   const desired = useMemo(() => new THREE.Vector3(), [])
   const lookPoint = useMemo(() => new THREE.Vector3(), [])
   useFrame((_, delta) => {
-    if (selected) {
+    const seat = selected ? seats.find(s => s.id === selected) : null
+    if (seat) {
       /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
-      const eye = getViewerCameraPosition(getSeat(selected))
+      const eye = getViewerCameraPosition(seat)
       desired.set(eye.x, eye.y, eye.z)
       target.set(
         cinemaConfig.room.screenPosition.x,
@@ -200,7 +204,9 @@ function CameraRig() {
 function Floor() {
   const spacing = cinemaConfig.floor.rowSpacing
   const halfWidth = cinemaConfig.room.halfWidth
-  const rowCount = ROWS.length
+  /* Fileiras da sala ativa (inclui a faixa de corredor, que só ocupa
+     posição na sequência de degraus). */
+  const rowCount = useCinemaStore(s => s.layout.rows).length
 
   const steps = useMemo(() => {
     const list: Array<{ z: number; depth: number; height: number }> = []

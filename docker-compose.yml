@@ -8,7 +8,8 @@ services:
       POSTGRES_PASSWORD: cinevista_dev
       POSTGRES_DB: cinevista
     ports:
-      - "5432:5432"
+      # 5433 no host: a 5432 já é de outro Postgres desta máquina (WSL).
+      - "5433:5432"
     volumes:
       - cinevista_data:/var/lib/postgresql/data
 volumes:

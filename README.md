@@ -51,6 +51,37 @@ Depois, em `backend/`:
 npx prisma generate
 npx prisma migrate dev --name init
 ```
+> O Postgres do Docker publica a porta **5433** no host (a 5432 já é ocupada por
+> outro Postgres instalado na máquina). O `DATABASE_URL` em `backend/.env` já
+> aponta para 5433.
+
+## Painel admin (rota secreta)
+Com o backend (`npm run start:dev`) e o frontend rodando, abra:
+
+```
+http://localhost:5173/Sala-cinema/#/admin
+```
+
+O painel não tem login: quem conhece a rota acessa. Nele é possível:
+- **Criar salas** (elas nascem com o layout padrão do mapa atual);
+- **Reordenar as fileiras** arrastando (ou com as setas ↑↓) — o topo da lista
+  fica mais perto da tela e define a profundidade das poltronas na sala 3D;
+- **Bloquear poltronas** (modo *Bloquear poltrona*): clique alterna
+  indisponível/disponível — é um bloqueio manual, não uma exclusão;
+- **Adicionar e remover poltronas** (modo *Adicionar / remover*): clique no
+  `+` de uma célula vazia cria a poltrona naquele lugar; clique numa poltrona
+  existente apaga da sala. As poltronas da fileira são renumeradas
+  automaticamente (A01, A02…);
+- **Shift+clique** alterna a categoria VIP em qualquer modo;
+- **Escolher o trailer do telão** colando a URL do YouTube (ou o ID);
+- **Ativar uma sala** — só uma fica ativa por vez e é ela que a bilheteria
+  usa (layout, nome no card de sessão e trailer no telão).
+
+As edições ficam em rascunho até clicar em **Salvar sala**; se a sala editada
+é a ativa, a bilheteria recarrega na hora.
+
+Enquanto nenhuma sala está ativa (ou o backend está offline), a bilheteria
+segue com o layout mockado original.
 
 ## O que já funciona no frontend
 - Mapa com 8 fileiras e 12 assentos por fileira.
@@ -65,7 +96,8 @@ npx prisma migrate dev --name init
 
 ## Estrutura
 - `frontend/`: React + TypeScript + Vite + React Three Fiber.
-- `backend/`: API NestJS inicial com endpoint de saúde.
+- `frontend/src/components/AdminPanel.tsx`: painel admin (rota `#/admin`).
+- `backend/`: API NestJS com health, CRUD de salas e Prisma.
 - `backend/prisma/schema.prisma`: modelo relacional inicial.
 - `docker-compose.yml`: PostgreSQL local.
 

@@ -34,7 +34,11 @@ const DISTANCE_FACTOR = (400 * SCREEN_WIDTH) / CSS_WIDTH
 export default function ScreenTrailer() {
   const movieId = useCinemaStore((s) => s.movieId)
   const movie = getMovie(movieId) ?? MOVIES[0]
-  const { youtubeId, start } = movie.trailer
+  /* Sala ativa definida no painel admin: o trailer do telão é o da sala;
+     sem trailer configurado, vale o do filme em exibição. */
+  const roomTrailer = useCinemaStore((s) => s.trailerYoutubeId)
+  const youtubeId = roomTrailer ?? movie.trailer.youtubeId
+  const start = roomTrailer ? undefined : movie.trailer.start
 
   /* autoplay=1: começa a rodar ao entrar na etapa de assentos, mesmo sem
      poltrona escolhida. mute=1 é proposital: navegadores bloqueiam autoplay
