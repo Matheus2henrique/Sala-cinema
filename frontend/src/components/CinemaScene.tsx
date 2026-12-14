@@ -54,7 +54,19 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0)
 const lookGesture = { moved: false, dragging: false }
 
 /**
- * Entrada **mantida** (botão ‹ › ou seta ←/→ segurados): a direção do giro.
+ * Convenção do sinal do yaw — **positivo = olhar para a esquerda**.
+ *
+ * O olhar parte da poltrona em direção à tela, que está em `z` negativo, e a
+ * rotação em torno de `+Y` é antihorária vista de cima: um yaw positivo leva
+ * a direção de `−z` para `−x`, que é a esquerda de quem está sentado. É essa
+ * convenção que os botões ‹ › e as setas ←/→ respeitam.
+ */
+const LOOK_LEFT = 1
+const LOOK_RIGHT = -1
+
+/**
+ * Entrada **mantida** (botão ‹ › ou seta ←/→ segurados): o sinal do yaw a
+ * varrer (`LOOK_LEFT`/`LOOK_RIGHT`).
  *
  * Enquanto for diferente de zero, o `CameraRig` *rampa* o alvo devagar até o
  * limite; ao soltar, `releaseHold()` devolve o alvo a zero e a mola faz o
@@ -64,7 +76,7 @@ const lookGesture = { moved: false, dragging: false }
  */
 const lookHold = { dir: 0 }
 
-/** Segura a entrada mantida na direção `dir` (−1 esquerda, +1 direita). */
+/** Segura a entrada mantida no sinal de yaw `dir`. */
 const pressHold = (dir: number) => {
   lookHold.dir = dir
 }
@@ -385,7 +397,7 @@ function LookInput() {
       const dir =
         pressed.has('ArrowLeft') === pressed.has('ArrowRight')
           ? 0
-          : pressed.has('ArrowLeft') ? -1 : 1
+          : pressed.has('ArrowLeft') ? LOOK_LEFT : LOOK_RIGHT
       if (dir === 0) releaseHold()
       else pressHold(dir)
     }
@@ -453,7 +465,7 @@ function LookButtons() {
         disabled={!selected}
         aria-label="Olhar para a esquerda"
         title="Olhar para a esquerda (←)"
-        {...hold(-1)}
+        {...hold(LOOK_LEFT)}
       >
         <ChevronLeft size={17} />
       </button>
@@ -463,7 +475,7 @@ function LookButtons() {
         disabled={!selected}
         aria-label="Olhar para a direita"
         title="Olhar para a direita (→)"
-        {...hold(1)}
+        {...hold(LOOK_RIGHT)}
       >
         <ChevronRight size={17} />
       </button>

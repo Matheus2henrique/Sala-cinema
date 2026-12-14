@@ -216,6 +216,7 @@ As três entram todas no mesmo `lookYaw` do store:
 
 Detalhes importantes:
 
+- **Convenção do sinal**: `lookYaw > 0` = olhar para a **esquerda** — o olhar parte da poltrona em direção à tela (`z` negativo) e a rotação em torno de `+Y` é antihorária vista de cima. Botões ‹ › e setas ←/→ seguem essa convenção via `LOOK_LEFT`/`LOOK_RIGHT`; o **arrasto** é do tipo *grab* (arrastar para a direita move a cena para a direita, logo olha para a esquerda), como em qualquer visor 360°.
 - **`lookGesture.moved`** distingue arrasto de clique: acima de `dragThresholdPx` (6 px) a bandeira é levantada e o `onClick` das poltronas é ignorado — sem ela, girar a vista também selecionaria a poltrona por baixo do ponteiro.
 - **`lookGesture.dragging`** marca um arrasto **em curso**; enquanto existir, a varredura dos botões/setas fica de fora e não briga com a mão.
 - O arrasto **vertical é ignorado** (não há pitch), mas também conta para o limiar — não vira clique acidental.
