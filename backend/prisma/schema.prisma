@@ -49,6 +49,12 @@ model Room {
    */
   trailerYoutubeId String?
   /**
+   * Pôster exibido no catálogo da bilheteria enquanto a sala estiver ativa.
+   * URL da imagem (absoluta ou caminho local); `null` = o catálogo mantém
+   * apenas os pôsteres padrão dos filmes.
+   */
+  posterUrl    String?
+  /**
    * Ordem e composição das poltronas (fileiras e assentos), no formato do
    * painel admin: `{ rows: [{ label, aisle, seats: [...] }] }`.
    * `null` = sala sem layout salvo (o front usa o layout padrão).

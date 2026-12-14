@@ -41,6 +41,8 @@ type Draft = {
   name: string
   /** URL do YouTube ou ID de 11 caracteres (string vazia = sem trailer). */
   trailer: string
+  /** URL da imagem que aparece no catálogo (string vazia = pôster padrão). */
+  poster: string
   layout: SeatLayout
 }
 
@@ -48,6 +50,7 @@ const emptyDraft = (): Draft => ({
   id: null,
   name: '',
   trailer: '',
+  poster: '',
   layout: defaultSeatLayout(),
 })
 
@@ -95,6 +98,7 @@ export default function AdminPanel() {
       id: room.id,
       name: room.name,
       trailer: room.trailerYoutubeId ?? '',
+      poster: room.posterUrl ?? '',
       layout: room.seatLayout ?? defaultSeatLayout(),
     })
     setNotice(null)
@@ -182,17 +186,29 @@ export default function AdminPanel() {
       setError('Trailer inválido: cole a URL do YouTube ou o ID de 11 caracteres.')
       return
     }
+    /* Mesma regra do backend: URL absoluta, caminho local ou data URI. */
+    const poster = draft.poster.trim()
+    if (poster && !/^(https?:\/\/|\/\/|\/|\.\/|data:image\/)/i.test(poster)) {
+      setError('Pôster inválido: cole a URL da imagem (https://… ou /caminho.jpg).')
+      return
+    }
 
     setBusy(true)
     setError(null)
     try {
-      const payload = { name, trailerYoutubeId: trailer, seatLayout: draft.layout }
+      const payload = {
+        name,
+        trailerYoutubeId: trailer,
+        posterUrl: poster || null,
+        seatLayout: draft.layout,
+      }
       const saved = draft.id ? await updateRoom(draft.id, payload) : await createRoom(payload)
       await refresh()
       setDraft({
         id: saved.id,
         name: saved.name,
         trailer: saved.trailerYoutubeId ?? '',
+        poster: saved.posterUrl ?? '',
         layout: saved.seatLayout ?? draft.layout,
       })
       /* Se a sala editada é a ativa, a bilheteria recarrega na hora. */
@@ -313,6 +329,7 @@ export default function AdminPanel() {
                   <span>{room.seatLayout ? seatCount(room.seatLayout) : '—'} poltronas</span>
                   <span>{room.seatLayout ? `${room.seatLayout.rows.length} fileiras` : 'layout padrão'}</span>
                   <span>{room.trailerYoutubeId ? `trailer · ${room.trailerYoutubeId}` : 'sem trailer próprio'}</span>
+                  <span>{room.posterUrl ? 'com pôster no catálogo' : 'sem pôster'}</span>
                 </div>
                 <div className="admin-room-actions">
                   <button className="admin-btn" onClick={() => startEdit(room)}>
@@ -420,6 +437,9 @@ function AdminEditor({
   onClose,
 }: EditorProps) {
   const [mode, setMode] = useState<SeatMode>('block')
+  const posterPreview = draft.poster.trim() || null
+  /* Guarda a URL que falhou: muda o texto → volta a tentar mostrar. */
+  const [posterError, setPosterError] = useState<string | null>(null)
 
   return (
     <div className="admin-editor">
@@ -455,6 +475,53 @@ function AdminEditor({
             onChange={e => onPatch({ trailer: e.target.value })}
           />
         </label>
+        <label className="admin-field admin-field-poster">
+          <span>PÔSTER DO CATÁLOGO (URL DA IMAGEM)</span>
+          <input
+            type="text"
+            value={draft.poster}
+            placeholder="https://…/poster.jpg  (vazio = pôster padrão dos filmes)"
+            onChange={e => onPatch({ poster: e.target.value })}
+          />
+        </label>
+        {posterPreview && (
+          <div className="admin-poster-preview">
+            {posterError === posterPreview ? (
+              <div className="admin-poster-broken" aria-hidden>
+                ✕
+              </div>
+            ) : (
+              <img
+                key={posterPreview}
+                src={posterPreview}
+                alt="Prévia do pôster do catálogo"
+                onError={() => setPosterError(posterPreview)}
+              />
+            )}
+            <div>
+              <strong>
+                {posterError === posterPreview
+                  ? 'Não foi possível carregar a imagem'
+                  : 'Prévia do pôster'}
+              </strong>
+              <p>
+                {posterError === posterPreview ? (
+                  <>
+                    Confira se a URL é pública e termina em uma imagem
+                    (.jpg/.png). No catálogo ela entra como um card ao lado dos
+                    filmes enquanto a sala estiver <b>ativa</b>.
+                  </>
+                ) : (
+                  <>
+                    Entra como um card ao lado dos filmes no catálogo enquanto
+                    esta sala estiver <b>ativa</b>. Cole a URL de uma imagem
+                    vertical (proporção 2:3 fica melhor).
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
         {trailerPreview && (
           <div className="admin-trailer-preview">
             <iframe

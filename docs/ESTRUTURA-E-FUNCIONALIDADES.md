@@ -41,7 +41,7 @@ cinevista-project/
 │   │   ├── components/
 │   │   │   ├── MovieCatalog.tsx   # Etapa 1 — grade de filmes
 │   │   │   ├── SeatMap.tsx        # Etapa 2 — mapa 2D de assentos
-│   │   │   ├── CinemaScene.tsx    # Sala 3D procedural (câmera, poltronas, piso)
+│   │   │   ├── CinemaScene.tsx    # Sala 3D procedural (câmera, giro do olhar, poltronas, piso)
 │   │   │   └── Poster.tsx         # Pôster com fallback para iniciais
 │   │   ├── store/
 │   │   │   └── useCinemaStore.ts  # Estado global (Zustand)
@@ -187,15 +187,44 @@ Grupo de meshes montado a partir das primitivas: 2 pernas cilíndricas, estofado
 
 O grupo recebe `onClick` com `e.stopPropagation()` (para não propagar para outros objetos) e chama `setSelected(id)` — **clique na poltrona 3D seleciona o assento**, passando pela mesma guarda de ocupação do store.
 
-**c) `<CameraRig/>` — a "visão do assento"**
+**c) `<CameraRig/>` — a "visão do assento" e o giro do olhar**
 
 Executado em `useFrame` (a cada frame):
 
 1. `getViewerCameraPosition(seat)` → posição dos olhos = posição do assento + altura da fileira + 1,15 m.
 2. Calcula o alvo suave com **interpolação exponencial**: `ease = 1 - Math.exp(-delta * 4)` → aproximadamente **750 ms para percorrer 95% do caminho**, independente da taxa de frames (não há salco quando a aba perde foco, pois usa `delta`).
-3. `camera.position.lerp(desired, ease)` move a câmera; `lookPoint.lerp(target, ease)` gira o olhar para o centro da tela; `camera.lookAt(lookPoint)` aplica.
+3. `camera.position.lerp(desired, ease)` move a câmera — **a posição nunca muda por causa do giro**: ela continua sendo a da poltrona.
+4. **Olhar:** `dir = alvo − posição real da câmera` (direção absoluta, sem derivar do quaterrnion — evita deriva acumulada), `dir.applyAxisAngle(WORLD_UP, yaw)` gira em torno do eixo vertical e `camera.lookAt(posição + dir)` aplica.
+
+   O `yaw` é o estado de uma **mola criticamente amortecida** (posição + velocidade) integrado pela **solução fechada** de `e'' + 2ωe' + ω²e = 0`, ou seja, exata em qualquer `delta` — sem artefatos de taxa de quadros e sem overshoot. `ω = followOmega` (60 rad/s) enquanto há entrada e `ω = returnOmega` (6 rad/s) quando o alvo é zero. Como a **velocidade nunca pula**, a volta para a tela nasce sem tranco (herda a velocidade do arrasto), acelera devagar e pousa suave até chegar exatamente a `0`.
 
 Resultado: ao clicar num assento, a câmera **desliza** da posição atual até a posição da nova poltrona, sempre olhando para a tela.
+
+**c.1) `<LookInput/>` + `<LookButtons/>` — giro do olhar para os lados**
+
+Com uma poltrona escolhida, o usuário pode olhar para esquerda/direita — **e só para os lados** (não há pitch: nada de olhar para cima/baixo). O comportamento é **elástico**: o alvo (`lookYaw`, em radianos) só difere de zero enquanto a entrada está sendo segurada; ao soltar, volta a `0` e o olhar retorna suavemente para a tela. Não existe estado persistente.
+
+Entradas **mantidas** (botão ‹ › ou seta ←/→ segurados) não pulam para o limite: o alvo é **rampado devagar** até o fim do lado (`holdRampSpeed`, 1,0 rad/s ≈ 57°/s, ou seja, os 90° em ~1,6 s) e fica parado lá. Soltar devolve o alvo a `0` e a mola faz o retorno elástico até a origem. O arrasto continua sendo direto: é a mão que manda.
+
+As três entram todas no mesmo `lookYaw` do store:
+
+| Entrada | Onde mora | Comportamento |
+| --- | --- | --- |
+| Arrasto horizontal | `<LookInput/>` — `pointerdown/move/up` no canvas, com `setPointerCapture` | deslocamento × `yawPerPixel` (0,005 rad/px), limitado a ±90° |
+| Setas ←/→ | `<LookInput/>` (`keydown`/`keyup`) | segurar **varre devagar** até o limite, soltar volta para a origem; setas opostas se anulam |
+| Botões ‹ › | `<LookButtons/>` (fora do `Canvas`) | segurar **varre devagar** até o limite, soltar volta para a origem (idem `Enter`/espaço no botão focado) |
+
+Detalhes importantes:
+
+- **`lookGesture.moved`** distingue arrasto de clique: acima de `dragThresholdPx` (6 px) a bandeira é levantada e o `onClick` das poltronas é ignorado — sem ela, girar a vista também selecionaria a poltrona por baixo do ponteiro.
+- **`lookGesture.dragging`** marca um arrasto **em curso**; enquanto existir, a varredura dos botões/setas fica de fora e não briga com a mão.
+- O arrasto **vertical é ignorado** (não há pitch), mas também conta para o limiar — não vira clique acidental.
+- **Só com poltrona escolhida**: na vista de cima o `pointerdown` é ignorado e o clique de seleção segue livre.
+- `touchAction` do canvas vira `none` **só** enquanto há poltrona escolhida; fora dela a página continua rolando no toque.
+- Ao trocar de poltrona, `releaseHold()` solta a entrada mantida e `lookYaw` volta a `0`.
+- Botões desabilitados (`.look-btn:disabled`) sem poltrona escolhida; acessíveis por teclado e com `aria-label`.
+- Limites em `cinemaConfig.viewer.look`: `yawLimitDeg` (90), `yawPerPixel` (0,005), `followOmega` (60 rad/s — colado na mão), `returnOmega` (6 rad/s — volta suave, 95% em ~0,78 s), `holdRampSpeed` (1,0 rad/s — varredura dos botões/setas), `dragThresholdPx` (6 px).
+- O telão (`<Html>` do drei) mantém os eventos de ponteiro para o vídeo: um arrasto **começado sobre o trailer** não gira (o iframe fica com o ponteiro). Arrastar no resto da cena, ou usar botões/setas, gira normalmente.
 
 **d) `<Floor/>` — piso em plataformas**
 
@@ -209,11 +238,11 @@ Implementa a "Estratégia B" do doc técnico: um piso frontal plano (da tela at�
 - Mapeia `SEATS` → `<Chair/>`, usando `getSeatPosition(seat)` para herdar a elevação da fileira.
 - Paredes laterais altas o bastante para cobrir a última fileira (2,64 m).
 - `ContactShadows` do drei para sombra de contato suave.
-- `<CameraRig/>` ao final.
+- `<LookInput/>` (entrada do giro) e `<CameraRig/>` ao final.
 
 **f) `<CinemaScene/>` — o wrapper**
 
-`<Canvas shadows camera={{position:[0,1.34,4.62], fov:58}} dpr={[1,1.7]}>` com um `Suspense` e um overlay CSS (`scene-vignette`, rótulo "TELA DO CINEMA").
+`<Canvas shadows camera={{position:[0,1.34,4.62], fov:58}} dpr={[1,1.7]}>` com um `Suspense` e um overlay CSS (`scene-vignette`, rótulo "TELA DO CINEMA" e os botões de giro do olhar `LookButtons`).
 
 ### 4.5 Geometria da sala — fonte única
 
@@ -330,6 +359,7 @@ Para publicar: `cd frontend && npm run deploy`, e no GitHub ativar **Settings �
 | Cena 3D da sala | ✅ funcional | geometria procedural (RoundedBox/cylinders) |
 | Sincronia 2D ↔ 3D | ✅ funcional | store Zustand + fonte única `SEATS` |
 | Câmera na poltrona | ✅ funcional | `CameraRig` com lerp exponencial (~750 ms) |
+| Girar o olhar para os lados | ✅ funcional | yaw elástico no `CameraRig` + `LookInput`/`LookButtons` (±90°) |
 | Inclinação do piso | ✅ funcional | `getRowHeight` = `i * 1.0 * tan(10°)` |
 | Distância da tela | ✅ funcional | `Vector3.distanceTo` olhos → centro da tela |
 | Ângulo/classificação | ✅ funcional | `atan2` com limiares 12°/28° |

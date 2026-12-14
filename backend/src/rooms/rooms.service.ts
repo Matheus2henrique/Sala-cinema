@@ -95,6 +95,8 @@ function assertSeatLayout(value: unknown): asserts value is SeatLayout {
 export type CreateRoomDto = {
   name: string;
   trailerYoutubeId?: string | null;
+  /** URL do pôster que aparece no catálogo enquanto a sala estiver ativa. */
+  posterUrl?: string | null;
   seatLayout?: unknown;
 };
 
@@ -119,6 +121,8 @@ export class RoomsService {
     if (dto.seatLayout !== undefined && dto.seatLayout !== null) {
       assertSeatLayout(dto.seatLayout);
     }
+    /* Valida a URL antes de tocar no banco (lança 400 se for lixo). */
+    const posterUrl = normalizePoster(dto.posterUrl);
 
     /* O cinema é fixo para o admin: quem cria a sala não informa cinema. */
     const cinema =
@@ -130,6 +134,7 @@ export class RoomsService {
         name,
         cinemaId: cinema.id,
         trailerYoutubeId: normalizeTrailer(dto.trailerYoutubeId),
+        posterUrl,
         seatLayout:
           dto.seatLayout == null
             ? Prisma.JsonNull
@@ -148,6 +153,9 @@ export class RoomsService {
     if (dto.seatLayout !== undefined && dto.seatLayout !== null) {
       assertSeatLayout(dto.seatLayout);
     }
+    /* `undefined` = não mexe no pôster; string = valida e grava ('' limpa). */
+    const posterUrl =
+      dto.posterUrl === undefined ? undefined : normalizePoster(dto.posterUrl);
 
     return this.prisma.room.update({
       where: { id },
@@ -156,6 +164,7 @@ export class RoomsService {
         ...(dto.trailerYoutubeId !== undefined
           ? { trailerYoutubeId: normalizeTrailer(dto.trailerYoutubeId) }
           : {}),
+        ...(posterUrl !== undefined ? { posterUrl } : {}),
         ...(dto.seatLayout !== undefined
           ? {
               seatLayout:
@@ -222,4 +231,21 @@ function normalizeTrailer(value: string | null | undefined): string | null {
   if (fromUrl) return fromUrl[1];
   /* ID puro (11 caracteres) ou texto já pronto vêm como estão. */
   return trimmed;
+}
+
+/**
+ * Aceita URL absoluta (`https://…`), protocolo-relativa (`//…`), caminho
+ * local (`/…`, `./…`) ou data URI de imagem. String vazia vira `null`
+ * (o catálogo volta aos pôsteres padrão dos filmes).
+ */
+function normalizePoster(value: string | null | undefined): string | null {
+  if (value === undefined || value === null) return null;
+  const trimmed = value.trim();
+  if (trimmed === '') return null;
+  if (/^(https?:\/\/|\/\/|\/|\.\/|data:image\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  throw new BadRequestException(
+    'posterUrl deve ser uma URL de imagem (https://… ou /caminho.jpg)',
+  );
 }

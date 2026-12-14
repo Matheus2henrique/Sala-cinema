@@ -14,12 +14,16 @@ export type RoomRecord = {
   name: string
   isActive: boolean
   trailerYoutubeId: string | null
+  /** URL do pôster no catálogo; `null` = catálogo usa os pôsteres padrão. */
+  posterUrl: string | null
   seatLayout: SeatLayout | null
 }
 
 export type RoomPayload = {
   name: string
   trailerYoutubeId?: string | null
+  /** `''`/`null` limpa o pôster; `undefined` não mexe no campo. */
+  posterUrl?: string | null
   seatLayout?: SeatLayout
 }
 

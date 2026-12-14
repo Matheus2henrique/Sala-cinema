@@ -5,6 +5,12 @@ import { useCinemaStore } from '../store/useCinemaStore'
 
 export default function MovieCatalog() {
   const selectMovie = useCinemaStore((s) => s.selectMovie)
+  /* Sala ativa com pôster definido no painel admin (`#/admin`). */
+  const posterUrl = useCinemaStore((s) => s.posterUrl)
+  const roomName = useCinemaStore((s) => s.roomName)
+
+  /* A sala não tem filme próprio: ao escolher, cai no título em cartaz. */
+  const featured = MOVIES[0]
 
   return (
     <>
@@ -31,6 +37,40 @@ export default function MovieCatalog() {
       </div>
 
       <div className="catalog-grid">
+        {posterUrl && (
+          <button
+            key="sala-ativa"
+            className="movie-card room-card"
+            onClick={() => selectMovie(featured.id)}
+          >
+            <div className="movie-card-poster">
+              <Poster src={posterUrl} title={roomName ?? 'Sala ativa'} />
+              <span className="movie-badge">SALA ATIVA</span>
+            </div>
+            <div className="movie-card-info">
+              <div className="movie-card-kicker">
+                <Film size={12} /> EM CARTAZ AGORA
+              </div>
+              <h2>{roomName ?? 'Sessão especial'}</h2>
+              <p className="movie-card-genre">
+                <MapPin size={12} /> Auditório em operação
+              </p>
+              <p className="movie-card-synopsis">
+                Veja a experiência de cada poltrona antes de reservar: perspectiva
+                3D da tela, mapa da sala e melhores lugares.
+              </p>
+              <div className="movie-card-footer">
+                <span className="movie-card-session">
+                  <Clock3 size={12} /> Hoje, {featured.session.time} · {featured.session.format}
+                </span>
+                <span className="movie-card-cta">
+                  Escolher poltrona <ChevronRight size={14} />
+                </span>
+              </div>
+            </div>
+          </button>
+        )}
+
         {MOVIES.map((movie) => (
           <button key={movie.id} className="movie-card" onClick={() => selectMovie(movie.id)}>
             <div className="movie-card-poster">
