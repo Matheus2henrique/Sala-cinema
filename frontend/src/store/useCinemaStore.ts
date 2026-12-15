@@ -23,6 +23,17 @@ type Store = {
    */
   lookYaw: number
   /**
+   * Som do telão ligado — **fonte única de verdade** dos dois botões: o do
+   * canto da prévia (`.look-controls`) e o do próprio telão.
+   *
+   * O clique só escreve aqui; quem aplicar no player é o `ScreenTrailer`,
+   * dentro da mesma tarefa do gesto (o navegador exige ativação do usuário
+   * para começar a tocar com som). Depois, o `isMuted()` real é devolvido
+   * para cá: se o navegador recusar o `unMute()`, os dois botões mostram a
+   * verdade juntos — é isso que impede a dessincronização.
+   */
+  soundOn: boolean
+  /**
    * Sala ativa vinda do painel admin (backend). Enquanto não carrega — ou se
    * o backend estiver offline — valem os dados mockados de `data/seats.ts`.
    */
@@ -45,6 +56,8 @@ type Store = {
    * intervalo de `viewer.look.yawLimitDeg` e interpola até ele.
    */
   setLookYaw: (yaw: number) => void
+  /** Liga/desliga o som do trailer (refletido nos dois botões). */
+  setSoundOn: (on: boolean) => void
   /** Busca a sala ativa no backend e aplica layout/trailer dela. */
   loadActiveRoom: () => Promise<void>
 }
@@ -56,6 +69,7 @@ export const useCinemaStore = create<Store>((set, get) => ({
   movieId: null,
   selected: null,
   lookYaw: 0,
+  soundOn: false,
   layout: defaultLayout,
   seats: SEATS,
   roomName: null,
@@ -65,6 +79,7 @@ export const useCinemaStore = create<Store>((set, get) => ({
   /* Trocar de filme volta para a vista de cima, sem poltrona escolhida. */
   selectMovie: (id) => set({ movieId: id, step: 'assentos', selected: null }),
   setLookYaw: (lookYaw) => set({ lookYaw }),
+  setSoundOn: (soundOn) => set({ soundOn }),
   setSelected: (id) => {
     const seat = get().seats.find((s) => s.id === id)
     if (seat && !seat.occupied) set({ selected: id })

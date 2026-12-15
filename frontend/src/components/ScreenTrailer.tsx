@@ -1,5 +1,5 @@
 import { Html } from '@react-three/drei'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 import { MOVIES, getMovie } from '../data/movies'
 import { useCinemaStore } from '../store/useCinemaStore'
@@ -31,6 +31,12 @@ import { ensureYouTubeApi, type YTPlayer } from '../three/utils/youtubeApi'
  * usuário. O Chrome aceita essa "interação com o domínio"; Firefox/Safari
  * podem recusar — por isso os controles do YouTube (`controls=1`) continuam
  * visíveis como garantia final.
+ *
+ * Há um **segundo botão** de som no canto da prévia, ao lado dos ‹ › de
+ * olhar (`LookButtons`). Os dois são gatilhos do mesmo campo `soundOn` da
+ * store — fonte única de verdade —, e este componente é quem o aplica ao
+ * player. O `isMuted()` real é devolvido para a store depois do clique: se o
+ * navegador recusar, os dois botões mostram a verdade juntos.
  */
 
 /* Medidas do plano da tela: vêm da configuração da sala para o player
@@ -44,14 +50,15 @@ const CSS_WIDTH = 1000
 const CSS_HEIGHT = Math.round((CSS_WIDTH * SCREEN_HEIGHT) / SCREEN_WIDTH)
 /* No modo `transform` o drei renderiza o conteúdo com
    `tamanho_mundo = pixels × distanceFactor / 400`, então este é o fator
-   que casa os 1000 px com os 13,4 m da tela. */
-const DISTANCE_FACTOR = (400 * SCREEN_WIDTH) / CSS_WIDTH
+   que casa os 1000 px com os 13,4 m da tela.
+   O `OVERSCAN` cresce o retângulo do vídeo ~2% além do plano da tela
+   (como a sangria de um projetor): assim nenhuma micro-fresta de
+   alinhamento entre o CSS3D e o WebGL deixa o plano aparecer nas bordas. */
+const OVERSCAN = 1.02
+const DISTANCE_FACTOR = (400 * SCREEN_WIDTH * OVERSCAN) / CSS_WIDTH
 
 /** Espera máxima pelo primeiro PLAYING antes de desistir do player. */
 const PLAY_TIMEOUT_MS = 12000
-
-/** Estado do trailer: `true` = o player comandável está tocando no telão. */
-type Playing = boolean
 
 export default function ScreenTrailer() {
   const movieId = useCinemaStore((s) => s.movieId)
@@ -62,20 +69,21 @@ export default function ScreenTrailer() {
   const youtubeId = roomTrailer ?? movie.trailer.youtubeId
   const start = roomTrailer ? undefined : movie.trailer.start
 
-  /* `true` só quando o player DE FATO tocou: é aí que o iframe de
-     fallback sai de cena e o botão de som aparece. */
-  const [playing, setPlaying] = useState<Playing>(false)
-  /* Ref espelha o mudo: callbacks do player e timeouts enxergam o valor
-     atual sem precisar re-renderizar o componente. */
-  const mutedRef = useRef(true)
-  const [muted, setMuted] = useState(true)
+  /* `true` só quando o player DE FATO tocou: é aí que o iframe de fallback
+     sai de cena e a pílula de som aparece no telão. Estado **local** — só o
+     próprio telão precisa dele; o botão da prévia é sempre clicável e se
+     vira com o caminho de comando que existir (API ou iframe). */
+  const [trailerPlaying, setTrailerPlaying] = useState(false)
+  /* Som pedido pelo usuário — mesma store para os dois botões. */
+  const soundOn = useCinemaStore((s) => s.soundOn)
+  const setSoundOn = useCinemaStore((s) => s.setSoundOn)
   const containerRef = useRef<HTMLDivElement>(null)
   const playerRef = useRef<YTPlayer | null>(null)
-
-  const applyMuted = (value: boolean) => {
-    mutedRef.current = value
-    setMuted(value)
-  }
+  const frameRef = useRef<HTMLIFrameElement | null>(null)
+  /* `true` depois do `onReady`: autoriza a conferência de `isMuted()`.
+     Antes disso o player ignora `unMute()` e a checagem mentiria — faria o
+     estado voltar a `false` e perder o pedido do usuário. */
+  const readyRef = useRef(false)
 
   /* Cria (ou recria, ao troca de trailer) o player comandável ATRÁS do
      iframe de fallback, que continua tocando até o player provar que está
@@ -87,7 +95,7 @@ export default function ScreenTrailer() {
     if (!container) return
 
     /* Troca de trailer: o iframe (key novo) assume de novo na hora. */
-    setPlaying(false)
+    setTrailerPlaying(false)
 
     let disposed = false
     let player: YTPlayer | null = null
@@ -97,6 +105,7 @@ export default function ScreenTrailer() {
     /* Derruba o player (e o host) — usado no desistir e no cleanup. */
     const destroyPlayer = () => {
       window.clearTimeout(playTimer)
+      readyRef.current = false
       try {
         playerRef.current?.destroy()
       } catch {
@@ -112,7 +121,7 @@ export default function ScreenTrailer() {
     const giveUp = () => {
       if (disposed) return
       destroyPlayer()
-      setPlaying(false)
+      setTrailerPlaying(false)
     }
 
     ensureYouTubeApi()
@@ -155,14 +164,17 @@ export default function ScreenTrailer() {
           events: {
             onReady: (event) => {
               if (disposed) return
+              readyRef.current = true
               event.target.playVideo()
-              /* Se o usuário já tinha ligado o som antes de trocar de
-                 trailer, tenta restaurar dentro da interação vigente. */
-              if (!mutedRef.current) {
+              /* Nasce mudo (playerVars) — salvo pedido anterior de som: aí
+                 reaplicamos, ainda na vigência da ativação, o que faz a
+                 preferência sobreviver a uma troca de trailer. */
+              if (useCinemaStore.getState().soundOn) {
                 event.target.unMute()
                 window.setTimeout(() => {
                   if (disposed || playerRef.current !== player) return
-                  applyMuted(event.target.isMuted())
+                  /* Navegador recusou: devolve a verdade para a store. */
+                  if (event.target.isMuted()) setSoundOn(false)
                 }, 400)
               }
             },
@@ -174,7 +186,7 @@ export default function ScreenTrailer() {
                 host.style.opacity = '1'
                 host.style.pointerEvents = 'auto'
               }
-              setPlaying(true)
+              setTrailerPlaying(true)
             },
             onError: () => giveUp(),
           },
@@ -193,33 +205,71 @@ export default function ScreenTrailer() {
   }, [youtubeId])
 
   /**
-   * O botão nosso: é o clique do usuário (no DOM do CineVista, não dentro
-   * do cross-origin) que destrava o áudio. Estado otimista + conferência
-   * rápida de `isMuted()` para não dessincronizar se o navegador recusar.
+   * Manda um comando ao vídeo que estiver no ar — **caminho único** dos dois
+   * botões de som:
+   *
+   * - com o `YT.Player` comandável no ar, usa a IFrame API (dá até para
+   *   conferir o estado real com `isMuted()`);
+   * - senão, `postMessage` para o **iframe de fallback**, que precisa de
+   *   `enablejsapi=1` na URL para ouvir. É o caminho que salva quando a API
+   *   do YouTube não carrega (extensão bloqueando, timeout, vídeo com
+   *   incorporação restrita) — sem ele, o botão seria um clique sem efeito.
    */
-  const toggleSound = () => {
+  const command = (func: 'unMute' | 'mute' | 'playVideo'): boolean => {
     const player = playerRef.current
-    if (!player) return
-    if (mutedRef.current) {
-      player.unMute()
-      player.playVideo()
-      applyMuted(false)
-      window.setTimeout(() => {
-        if (playerRef.current !== player) return
-        applyMuted(player.isMuted())
-      }, 400)
-    } else {
-      player.mute()
-      applyMuted(true)
+    if (player) {
+      player[func]()
+      return true
     }
+    const frame = frameRef.current
+    if (!frame?.contentWindow) return false
+    frame.contentWindow.postMessage(
+      JSON.stringify({ event: 'command', func, args: [] }),
+      '*',
+    )
+    return true
   }
 
+  /**
+   * Aplica o som pedido na store ao vídeo — **na mesma tarefa do clique**:
+   * `useLayoutEffect` roda antes da pintura, ainda dentro do gesto do
+   * usuário, que é o que os navegadores exigem para liberar áudio. É o clique
+   * no DOM do CineVista (não dentro do cross-origin) que destrava o som.
+   *
+   * O `isMuted()` de volta é o juiz — e só quando a API está no ar **e
+   * pronta** (`readyRef`): antes do `onReady` o player ignora `unMute()` e a
+   * conferência mentiria, devolvendo `false` e perdendo o pedido. Se o
+   * navegador recusar, a store volta para `false` e os dois botões mostram a
+   * verdade juntos; escrever `false` de novo dispara este efeito mais uma
+   * vez, que chama `mute()` (idempotente) e para — não há laço. No iframe de
+   * fallback não há como consultar, então ali o estado fica otimista.
+   */
+  useLayoutEffect(() => {
+    if (soundOn) {
+      command('unMute')
+      command('playVideo')
+      const player = playerRef.current
+      if (!player || !readyRef.current) return
+      const timer = window.setTimeout(() => {
+        if (playerRef.current !== player || !readyRef.current) return
+        if (player.isMuted()) setSoundOn(false)
+      }, 400)
+      return () => window.clearTimeout(timer)
+    }
+    command('mute')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soundOn, setSoundOn])
+
   /* Trailer de referência: o iframe "burro" que nasce no ar e só sai
-     quando o player comandável confirma que está tocando. */
+     quando o player comandável confirma que está tocando. `enablejsapi=1`
+     é o que o faz ouvir os comandos por `postMessage` — é por aí que o som
+     funciona mesmo quando a IFrame API do YouTube não carrega. */
   const trailerSrc =
     `https://www.youtube.com/embed/${youtubeId}` +
     '?autoplay=1&mute=1&controls=1&rel=0&playsinline=1' +
     '&modestbranding=1&iv_load_policy=3' +
+    '&enablejsapi=1' +
+    `&origin=${encodeURIComponent(window.location.origin)}` +
     `&loop=1&playlist=${youtubeId}` +
     (start ? `&start=${start}` : '')
 
@@ -230,9 +280,10 @@ export default function ScreenTrailer() {
         {/* Container permanente: abriga o iframe (React) e o host do player
             (adotado pelo YouTube). O iframe fica até o PLAYING confirmar. */}
         <div ref={containerRef} className="trailer-host">
-          {!playing && (
+          {!trailerPlaying && (
             <iframe
               key={youtubeId}
+              ref={frameRef}
               src={trailerSrc}
               title={`Trailer — ${movie.title}`}
               allow="autoplay; encrypted-media; picture-in-picture"
@@ -242,22 +293,23 @@ export default function ScreenTrailer() {
           )}
         </div>
 
-        {/* Botão de som: só quando o player comandável assumiu o telão. */}
-        {playing && (
+        {/* Botão de som do telão: gatilho do mesmo `soundOn` da store que o
+            botão do canto da prévia. Só aparece com player comandável. */}
+        {trailerPlaying && (
           <button
             type="button"
-            className={`trailer-sound-btn${muted ? '' : ' on'}`}
-            aria-pressed={!muted}
-            aria-label={muted ? 'Ligar o som do trailer' : 'Desligar o som do trailer'}
+            className={`trailer-sound-btn${soundOn ? ' on' : ''}`}
+            aria-pressed={soundOn}
+            aria-label={soundOn ? 'Desligar o som do trailer' : 'Ligar o som do trailer'}
             title={
-              muted
-                ? 'Ligar o som do trailer (ou use os controles do vídeo)'
-                : 'Desligar o som do trailer'
+              soundOn
+                ? 'Desligar o som do trailer'
+                : 'Ligar o som do trailer (ou use os controles do vídeo)'
             }
-            onClick={toggleSound}
+            onClick={() => setSoundOn(!soundOn)}
           >
-            {muted ? <VolumeX size={26} /> : <Volume2 size={26} />}
-            <span>{muted ? 'SOM DESLIGADO' : 'SOM LIGADO'}</span>
+            {soundOn ? <Volume2 size={26} /> : <VolumeX size={26} />}
+            <span>{soundOn ? 'SOM LIGADO' : 'SOM DESLIGADO'}</span>
           </button>
         )}
       </div>

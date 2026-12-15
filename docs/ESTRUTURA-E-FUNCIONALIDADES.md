@@ -113,6 +113,7 @@ type Store = {
 - `selectMovie(id)` define o filme **e** já avança para a etapa de assentos (um clique faz as duas coisas).
 - `setSelected(id)` **valida o assento antes de aceitar**: procura no array `SEATS` e ignora a seleção se `seat.occupied` for `true`. Essa guarda é o que impede clicar em assento ocupado, tanto no mapa 2D quanto na cena 3D.
 - Estado inicial: etapa `catalogo`, assento `D06` (para a cena 3D já abrir com alguma coisa na tela).
+- Alguns campos existem só para **atravessar árvores distantes** sem prop drilling: `lookYaw` (escrito pelos botões/setas que moram **fora** do `Canvas`, lido pelo `CameraRig` dentro dele) e `soundOn` (os dois botões de som — o do telão e o da prévia).
 
 **Por que funciona:** o Zustand permite que qualquer componente leia/escreva o mesmo estado sem prop drilling, e só re-renderiza quem realmente usa o valor alterado (seleção `useCinemaStore(s => s.selected)`).
 
@@ -224,6 +225,7 @@ Detalhes importantes:
 - `touchAction` do canvas vira `none` **só** enquanto há poltrona escolhida; fora dela a página continua rolando no toque.
 - Ao trocar de poltrona, `releaseHold()` solta a entrada mantida e `lookYaw` volta a `0`.
 - Botões desabilitados (`.look-btn:disabled`) sem poltrona escolhida; acessíveis por teclado e com `aria-label`.
+- O grupo `.look-controls` reúne **três** botões — ‹, › e o de **som do telão** (`.look-btn.sound`, seção 4.4 g), separados por `.look-sep`. O de som é **sempre clicável** e **não** depende de poltrona escolhida: o telão tem vídeo desde o primeiro frame e toca também na vista de cima.
 - Limites em `cinemaConfig.viewer.look`: `yawLimitDeg` (90), `yawPerPixel` (0,005), `followOmega` (60 rad/s — colado na mão), `returnOmega` (6 rad/s — volta suave, 95% em ~0,78 s), `holdRampSpeed` (1,0 rad/s — varredura dos botões/setas), `dragThresholdPx` (6 px).
 - O telão (`<Html>` do drei) mantém os eventos de ponteiro para o vídeo: um arrasto **começado sobre o trailer** não gira (o iframe fica com o ponteiro). Arrastar no resto da cena, ou usar botões/setas, gira normalmente.
 
@@ -244,6 +246,19 @@ Implementa a "Estratégia B" do doc técnico: um piso frontal plano (da tela at�
 **f) `<CinemaScene/>` — o wrapper**
 
 `<Canvas shadows camera={{position:[0,1.34,4.62], fov:58}} dpr={[1,1.7]}>` com um `Suspense` e um overlay CSS (`scene-vignette`, rótulo "TELA DO CINEMA" e os botões de giro do olhar `LookButtons`).
+
+**g) `<ScreenTrailer/>` — o telão, o player comandável e o som**
+
+O vídeo do YouTube não pode virar textura WebGL (o canvas seria bloqueado por CORS ao desenhar domínio estrangeiro), então o player entra como conteúdo projetado no 3D pelo `<Html transform>` do drei — o CSS3D encaixa o player exatamente no plano da tela, com a mesma perspectiva da câmera.
+
+- **Duas camadas, para nunca haver tela preta**: um `<iframe>` "burro" (`autoplay=1&mute=1&controls=1&enablejsapi=1`) nasce desde o primeiro frame; por cima dele, o `YT.Player` da IFrame API (carregada por `ensureYouTubeApi()`, promessa cacheada) só **assume** o telão quando confirma PLAYING no `onStateChange`. Se a API falhar ou estourar o timeout de 12 s, o iframe segue tocando sozinho.
+- **Por que `mute=1`**: autoplay **com som** é bloqueado pelos navegadores — e se fosse bloqueado, o vídeo poderia nem começar. Nascer mudo é o único autoplay confiável; som é sempre decisão do usuário, depois.
+- **Som: dois gatilhos, uma fonte de verdade.** O `trailer-sound-btn` (no canto do próprio vídeo) e o `.look-btn.sound` no canto da prévia, ao lado de ‹ ›, apenas **escrevem** `soundOn` na store. Quem aplica no player é o `ScreenTrailer`, num `useLayoutEffect` — que roda **na mesma tarefa do clique**, dentro da ativação do usuário que os navegadores exigem para liberar áudio.
+- **Reconciliação**: após o `unMute()`, um `isMuted()` aos 400 ms devolve a verdade do navegador para a store — **só quando a API está no ar e pronta** (`readyRef`, ligado no `onReady`), porque antes disso o player ignora `unMute()` e a checagem mentiria, devolvendo `false` e perdendo o pedido do usuário. Se ele recusar, os dois botões passam a mostrar "desligado" **juntos** — sem dessincronização e sem laço (o `mute()` de volta é idempotente e não reabre a conferência).
+- **Dois caminhos de comando (`command()`)**: com o `YT.Player` no ar, manda pela IFrame API; sem ele, manda `postMessage` para o **iframe de fallback** — por isso o iframe carrega `enablejsapi=1&origin=…`. É o que faz o som funcionar mesmo quando a IFrame API não carrega (extensão bloqueando, timeout, incorporação restrita), e o motivo de o botão da prévia ser **sempre clicável** em vez de depender de um flag de "player no ar".
+- **`trailerPlaying` ficou local** no `ScreenTrailer`: decide só se o iframe de fallback sai de cena e se a pílula de som aparece no telão — não precisa atravessar árvores.
+- **Troca de trailer**: o player é destruído e recriado (sempre com `mute: 1`); o `onReady` reaplica o `soundOn` da store, então a preferência do usuário sobrevive à troca.
+- **Rede de segurança**: `controls=1` mantém os controles nativos do YouTube visíveis caso o navegador recuse o `unMute()` vindo de fora do iframe, e `playsinline=1` evita a tela cheia forçada no iOS.
 
 ### 4.5 Geometria da sala — fonte única
 

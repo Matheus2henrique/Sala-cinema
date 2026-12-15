@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, useGLTF } from '@react-three/drei'
 import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import ScreenTrailer from '../components/ScreenTrailer'
@@ -436,9 +436,18 @@ function LookInput() {
  * (`holdRampSpeed`, no `CameraRig`) até chegar ao fim do lado, e fica parado
  * lá. Soltar devolve o alvo a zero e a mola faz o retorno elástico suave até
  * a tela — o mesmo caminho das setas ←/→.
+ *
+ * O terceiro botão é o **som do telão**: ele só escreve `soundOn` na store e
+ * o `ScreenTrailer` é quem manda o comando — pela IFrame API se o player
+ * comandável está no ar, ou por `postMessage` no iframe de fallback. É na
+ * mesma tarefa do clique, que é o que o navegador exige para liberar áudio.
+ * Sempre clicável (o telão tem vídeo desde o primeiro frame) e **não**
+ * depende de poltrona escolhida: o telão toca também na vista de cima.
  */
 function LookButtons() {
   const selected = useCinemaStore(s => s.selected)
+  const soundOn = useCinemaStore(s => s.soundOn)
+  const setSoundOn = useCinemaStore(s => s.setSoundOn)
 
   const hold = (dir: number) => ({
     onPointerDown: () => pressHold(dir),
@@ -478,6 +487,19 @@ function LookButtons() {
         {...hold(LOOK_RIGHT)}
       >
         <ChevronRight size={17} />
+      </button>
+
+      <span className="look-sep" aria-hidden="true" />
+
+      <button
+        type="button"
+        className={`look-btn sound${soundOn ? ' on' : ''}`}
+        aria-pressed={soundOn}
+        aria-label={soundOn ? 'Desligar o som do trailer' : 'Ligar o som do trailer'}
+        title={soundOn ? 'Desligar o som do trailer' : 'Ligar o som do trailer'}
+        onClick={() => setSoundOn(!soundOn)}
+      >
+        {soundOn ? <Volume2 size={17} /> : <VolumeX size={17} />}
       </button>
     </div>
   )
@@ -538,7 +560,7 @@ function Auditorium() {
     <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
     <Floor />
     <mesh position={[0,3.1,-10.8]}><boxGeometry args={[17.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
-    <mesh position={[cinemaConfig.room.screenPosition.x, cinemaConfig.room.screenPosition.y, cinemaConfig.room.screenPosition.z]}><planeGeometry args={[cinemaConfig.room.screenSize.width, cinemaConfig.room.screenSize.height]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    <mesh position={[cinemaConfig.room.screenPosition.x, cinemaConfig.room.screenPosition.y, cinemaConfig.room.screenPosition.z]}><planeGeometry args={[cinemaConfig.room.screenSize.width, cinemaConfig.room.screenSize.height]} /><meshBasicMaterial color="#000000" /></mesh>
     {/* Trailer do filme no telão: iframe do YouTube projetado no plano da
         tela. Monta com a sala, então já roda ao entrar na etapa de assentos,
         sem exigir a escolha de uma poltrona. */}
@@ -564,5 +586,5 @@ export default function CinemaScene() {
      etapa de assentos, então não há voo de entrada — a prévia abre parada na
      sala inteira e desce para a poltrona no primeiro clique. */
   const { overviewPosition } = cinemaConfig.viewer
-  return <div className="scene-canvas"><Canvas shadows camera={{ position:[overviewPosition.x, overviewPosition.y, overviewPosition.z], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div><LookButtons /></div>
+  return <div className="scene-canvas"><Canvas shadows camera={{ position:[overviewPosition.x, overviewPosition.y, overviewPosition.z], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><LookButtons /></div>
 }
