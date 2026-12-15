@@ -18,6 +18,56 @@ export const cinemaConfig = {
   viewer: {
     /** Altura dos olhos acima do piso local da fileira, em metros. */
     eyeHeightAboveFloor: 1.15,
+
+    /**
+     * Vista de cima da sala, exibida ao entrar em "Escolher poltrona" (nenhuma
+     * poltrona escolhida): a câmera fica atrás do fundo e bem acima de tudo,
+     * olhando para o meio da sala. O enquadramento cabe a tela (z −10,58) e as
+     * 15 fileiras (z −4 a +11, com o corredor entre C e B) com margem nas
+     * laterais.
+     *
+     * `overviewTarget` é o ponto de foco — não a tela — para que a sala inteira
+     * caia no quadro em vez de só o fundo.
+     */
+    overviewPosition: { x: 0, y: 15, z: 20 },
+    overviewTarget: { x: 0, y: 2, z: -3 },
+
+    /**
+     * Giro do olhar (yaw) com uma poltrona escolhida: o usuário arrasta sobre
+     * a cena, segura os botões ‹ › ou as setas ←/→ para olhar para os lados.
+     * Só há giro — nunca para cima/baixo — e o alvo sempre volta a zero ao
+     * soltar: **comportamento elástico**, sem estado persistente. A posição da
+     * câmera continua sendo a da poltrona; gira apenas a cabeça.
+     */
+    look: {
+      /** Limite do giro em relação à tela, em graus (±90 = olhando de lado). */
+      yawLimitDeg: 90,
+      /** Radianos de giro por pixel arrastado (314 px percorrem os 90°). */
+      yawPerPixel: 0.005,
+      /**
+       * Frequência angular ω da **mola criticamente amortecida** do olhar, em
+       * rad/s. Com entrada (arrasto/botão/seta) vale `followOmega` — quanto
+       * maior, mais colado na mão; sem entrada, `returnOmega` — quanto menor,
+       * mais macia a volta para a tela.
+       *
+       * A mola é integrada pela **solução fechada** a cada frame, então é
+       * exata em qualquer taxa de quadros: a velocidade do olhar nunca pula,
+       * não há overshoot e o retorno suave começa sem tranco, herdando a
+       * velocidade do arrasto.
+       */
+      followOmega: 60,
+      /** Retorno elástico para a tela: 95% do caminho em ~0,78 s. */
+      returnOmega: 6,
+      /**
+       * Velocidade da **varredura** quando a entrada fica mantida — botão ‹ ›
+       * ou seta ←/→ segurados —, em rad/s. O alvo anda devagar até o limite
+       * (1,0 rad/s = 90° em ~1,6 s) em vez de pular; ao soltar, volta
+       * elástico para a origem. O arrasto não usa isto: ele é direto.
+       */
+      holdRampSpeed: 1.0,
+      /** Distância mínima de arrasto para contar como giro e não como clique. */
+      dragThresholdPx: 6,
+    },
   },
 
   /**
@@ -46,7 +96,10 @@ export const cinemaConfig = {
     firstRowZ: -4.0,
     /** Centro da tela: referência da câmera e do cálculo de distância. */
     screenPosition: { x: 0, y: 3.45, z: -10.58 },
-    /** Meia-largura útil do piso (as poltronas chegam a ±7,56). */
+    /** Dimensões do plano da tela: compartilhadas pelo telão3D e pelo
+        trailer (iframe) para cobrirem exatamente o mesmo retângulo. */
+    screenSize: { width: 13.4, height: 5.65 },
+    /** Meia-largura útil do piso (as poltronas chegam a ±7,92). */
     halfWidth: 8.6,
     /** Início do piso plano frontal, atrás da tela. */
     frontFloorStartZ: -13,

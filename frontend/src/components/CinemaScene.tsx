@@ -1,10 +1,12 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows, useGLTF } from '@react-three/drei'
-import { Component, Suspense, useLayoutEffect, useMemo } from 'react'
-import type { ReactNode } from 'react'
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { SEATS, getSeat, ROWS, type Seat } from '../data/seats'
+import ScreenTrailer from '../components/ScreenTrailer'
+import { type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 import { cinemaConfig } from '../three/config/cinemaConfig'
 import { buildSingleSeat } from '../three/utils/singleSeat'
@@ -17,7 +19,7 @@ import {
   getViewerCameraPosition,
 } from '../three/utils/rowGeometry'
 
-/* Geometrias compartilhadas por todas as poltronas (evita criar 263x a mesma forma) */
+/* Geometrias compartilhadas por todas as poltronas (evita criar 269x a mesma forma) */
 const GEO = {
   cushion: new RoundedBoxGeometry(0.62, 0.16, 0.62, 2, 0.05),
   back: new RoundedBoxGeometry(0.62, 0.56, 0.16, 2, 0.05),
@@ -35,13 +37,63 @@ const bodyMat = (color: string) => {
   return m
 }
 
+/** Eixo vertical do mundo: o giro do olhar é uma rotação em torno dele. */
+const WORLD_UP = new THREE.Vector3(0, 1, 0)
+
+/**
+ * Estado do gesto sobre a cena:
+ *
+ * - `moved`: o ponteiro percorreu mais que o limiar — foi **arrasto** para
+ *   girar o olhar, não um clique. O R3F dispara o `onClick` das poltronas a
+ *   partir do `click` do DOM, que o navegador emite mesmo depois de um
+ *   arrasto; sem esta bandeira, girar a vista também selecionaria a poltrona
+ *   por baixo do ponteiro. Zerada em cada `pointerdown`.
+ * - `dragging`: há um arrasto em curso neste momento — é o que impede a
+ *   varredura dos botões de brigar com a mão durante o arrasto.
+ */
+const lookGesture = { moved: false, dragging: false }
+
+/**
+ * Convenção do sinal do yaw — **positivo = olhar para a esquerda**.
+ *
+ * O olhar parte da poltrona em direção à tela, que está em `z` negativo, e a
+ * rotação em torno de `+Y` é antihorária vista de cima: um yaw positivo leva
+ * a direção de `−z` para `−x`, que é a esquerda de quem está sentado. É essa
+ * convenção que os botões ‹ › e as setas ←/→ respeitam.
+ */
+const LOOK_LEFT = 1
+const LOOK_RIGHT = -1
+
+/**
+ * Entrada **mantida** (botão ‹ › ou seta ←/→ segurados): o sinal do yaw a
+ * varrer (`LOOK_LEFT`/`LOOK_RIGHT`).
+ *
+ * Enquanto for diferente de zero, o `CameraRig` *rampa* o alvo devagar até o
+ * limite; ao soltar, `releaseHold()` devolve o alvo a zero e a mola faz o
+ * retorno elástico suave. Módulo-level de propósito: é estado de entrada de
+ * um frame, não de renderização — ninguém precisa re-renderizar por causa
+ * dele.
+ */
+const lookHold = { dir: 0 }
+
+/** Segura a entrada mantida no sinal de yaw `dir`. */
+const pressHold = (dir: number) => {
+  lookHold.dir = dir
+}
+
+/** Solta a entrada mantida e devolve o alvo a zero — o resto é com a mola. */
+const releaseHold = () => {
+  lookHold.dir = 0
+  useCinemaStore.getState().setLookYaw(0)
+}
+
 /* Poltrona moderna voltada para a tela (-z): estofado, encosto com encosto de cabeça, braços e porta-copo */
 function Chair({ x, y, z, id, selected, occupied, vip, kind }: {x:number;y:number;z:number;id:string;selected:boolean;occupied:boolean;vip:boolean;kind:string}) {
   const setSelected = useCinemaStore(s => s.setSelected)
   const color = occupied ? '#3c3c43' : selected ? '#d8384f' : kind === 'wheelchair' ? '#2f6fd0' : kind === 'companion' ? '#d9d9de' : vip ? '#a85b38' : '#8e2435'
   const body = bodyMat(color)
   /* O grupo inteiro acompanha a elevação da fileira (plano: seção 6) */
-  return <group position={[x,y,z]} onClick={(e) => { e.stopPropagation(); setSelected(id) }}>
+  return <group position={[x,y,z]} onClick={(e) => { e.stopPropagation(); if (lookGesture.moved) return; setSelected(id) }}>
     <mesh geometry={GEO.leg} material={METAL_MAT} position={[-0.24,0.17,0.02]} />
     <mesh geometry={GEO.leg} material={METAL_MAT} position={[0.24,0.17,0.02]} />
     <mesh geometry={GEO.cushion} material={body} position={[0,0.42,-0.1]} castShadow />
@@ -102,21 +154,22 @@ function SeatModel({ seat, state, template }: { seat: Seat; state: SeatState; te
       position={[position.x, position.y, position.z]}
       rotation-y={cinemaConfig.seat.modelRotationY}
       scale-x={cinemaConfig.seat.modelScaleX}
-      onClick={(e) => { e.stopPropagation(); setSelected(seat.id) }}
+      onClick={(e) => { e.stopPropagation(); if (lookGesture.moved) return; setSelected(seat.id) }}
     >
       <primitive object={object} />
     </group>
   )
 }
 
-/** Carrega o GLB, recorta uma poltrona e monta a grade. */
+/** Carrega o GLB, recorta uma poltrona e monta a grade da sala ativa. */
 function ModelSeats() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   const gltf = useGLTF(`${import.meta.env.BASE_URL}cinema-seat.glb`)
   const template = useMemo(() => buildSingleSeat(gltf.scene), [gltf])
 
   return <>
-    {SEATS.map(seat => (
+    {seats.map(seat => (
       <SeatModel
         key={seat.id}
         seat={seat}
@@ -130,8 +183,9 @@ function ModelSeats() {
 /** Cadeira procedural: fica no lugar só se o GLB não carregar. */
 function ProceduralSeats() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   return <>
-    {SEATS.map(seat => {
+    {seats.map(seat => {
       const position = getSeatPosition(seat)
       return (
         <Chair
@@ -159,28 +213,274 @@ class ModelFallback extends Component<{ children: ReactNode; fallback: ReactNode
 
 function CameraRig() {
   const selected = useCinemaStore(s => s.selected)
+  const seats = useCinemaStore(s => s.seats)
   const { camera } = useThree()
   const target = useMemo(() => new THREE.Vector3(), [])
   const desired = useMemo(() => new THREE.Vector3(), [])
   const lookPoint = useMemo(() => new THREE.Vector3(), [])
+  const dir = useMemo(() => new THREE.Vector3(), [])
+  /* Estado do giro do olhar: posição (rad) e velocidade (rad/s). Os dois
+     formam o estado de uma mola criticamente amortecida — a velocidade é o
+     que torna o retorno suave. O alvo mora no store e é lido a cada frame
+     com `getState()`: o arrasto o muda dezenas de vezes por segundo e não
+     precisa re-renderizar ninguém. */
+  const yaw = useRef(0)
+  const yawVel = useRef(0)
+
   useFrame((_, delta) => {
-    const seat = getSeat(selected)
-    /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
-    const eye = getViewerCameraPosition(seat)
-    desired.set(eye.x, eye.y, eye.z)
-    target.set(
-      cinemaConfig.room.screenPosition.x,
-      cinemaConfig.room.screenPosition.y,
-      cinemaConfig.room.screenPosition.z,
-    )
+    const seat = selected ? seats.find(s => s.id === selected) : null
+    if (seat) {
+      /* Olhos na altura da fileira + altura dos olhos: interpola X, Y e Z (seção 10) */
+      const eye = getViewerCameraPosition(seat)
+      desired.set(eye.x, eye.y, eye.z)
+      target.set(
+        cinemaConfig.room.screenPosition.x,
+        cinemaConfig.room.screenPosition.y,
+        cinemaConfig.room.screenPosition.z,
+      )
+    } else {
+      /* Nenhuma poltrona escolhida: vista de cima da sala inteira — poltronas
+         e tela no mesmo quadro. Foco no meio da sala, não na tela, senão as
+         fileiras do fundo sairiam para fora do enquadramento. */
+      const { overviewPosition, overviewTarget } = cinemaConfig.viewer
+      desired.set(overviewPosition.x, overviewPosition.y, overviewPosition.z)
+      target.set(overviewTarget.x, overviewTarget.y, overviewTarget.z)
+    }
     /* Exponencial suave: ~750 ms para 95% do percurso, sem saltos */
     const ease = 1 - Math.exp(-delta * 4)
     camera.position.lerp(desired, ease)
-    lookPoint.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position)
-    lookPoint.lerp(target, ease)
+
+    /* Olhar: direção absoluta da câmera até o alvo, girada em torno do eixo
+       vertical pelo yaw. Partir da posição **real** — em vez de um ponto
+       "à frente" derivado do quaterrnion, como antes — evita deriva
+       acumulada: a câmera sempre aponta para o alvo de onde ela está e o
+       giro vira um movimento de cabeça puro. A posição continua sendo a da
+       poltrona; só a direção do olhar muda. */
+    const look = cinemaConfig.viewer.look
+    const limit = THREE.MathUtils.degToRad(look.yawLimitDeg)
+    /* Entrada mantida (botão ‹ › ou seta segurada): o alvo anda **devagar**
+       até o limite em vez de pular — é a varredura suave. Chegou no limite,
+       fica parado lá enquanto segurarem. Enquanto houver arrasto em curso na
+       cena, a mão manda e a varredura não mexe. */
+    if (lookHold.dir !== 0 && !lookGesture.dragging) {
+      const store = useCinemaStore.getState()
+      const swept = THREE.MathUtils.clamp(
+        store.lookYaw + lookHold.dir * look.holdRampSpeed * delta,
+        -limit,
+        limit,
+      )
+      if (swept !== store.lookYaw) store.setLookYaw(swept)
+    }
+    const goal = THREE.MathUtils.clamp(useCinemaStore.getState().lookYaw, -limit, limit)
+    /* Olhar em mola criticamente amortecida, integrada pela **solução
+       fechada** de `e'' + 2ωe' + ω²e = 0` (exata em qualquer `delta`, sem
+       depender da taxa de quadros):
+
+         e(t)  = (e₀ + (v₀ + ωe₀)t) · e^(−ωt)
+         e'(t) = (v₀ − ω(v₀ + ωe₀)t) · e^(−ωt)
+
+       O que isso garante na prática: a velocidade do olhar **nunca pula**.
+       Ao soltar, o retorno herda a velocidade do arrasto, acelera devagar,
+       pousa sem overshoot e chega exatamente a zero — é isso que faz a volta
+       para a tela ser uma transição suave em vez de um tranco seguido de uma
+       calda lenta. Com entrada, ω maior deixa o olhar colado na mão; sem
+       entrada, ω menor abre a volta. */
+    const omega = goal === 0 ? look.returnOmega : look.followOmega
+    const x0 = yaw.current - goal
+    const v0 = yawVel.current
+    const decay = Math.exp(-omega * delta)
+    yaw.current = goal + (x0 + (v0 + omega * x0) * delta) * decay
+    yawVel.current = (v0 - (v0 + omega * x0) * omega * delta) * decay
+    /* Pousou: zera para não ficar carregando valores infinitesimais. Os
+       limiares são invisíveis (0,06° e 0,6°/s), mas evitam a calda lenta da
+       exponencial antiga — o olhar chega de fato à tela. */
+    if (Math.abs(yaw.current) < 1e-3 && Math.abs(yawVel.current) < 1e-2) {
+      yaw.current = 0
+      yawVel.current = 0
+    }
+
+    dir.subVectors(target, camera.position).applyAxisAngle(WORLD_UP, yaw.current)
+    lookPoint.copy(camera.position).add(dir)
     camera.lookAt(lookPoint)
   })
   return null
+}
+
+/**
+ * Entrada do giro do olhar pela cena: **arrasto horizontal** (mouse ou toque)
+ * e **setas ←/→** do teclado. Os botões ‹ › moram fora do `Canvas`
+ * (`LookButtons`), mas escrevem no mesmo alvo do store.
+ *
+ * Só age com uma poltrona escolhida — na vista de cima não há o que girar e o
+ * clique de seleção precisa continuar livre.
+ */
+function LookInput() {
+  const { gl } = useThree()
+  const selected = useCinemaStore(s => s.selected)
+
+  /* Arrasto sobre o canvas: o deslocamento horizontal vira alvo de yaw.
+     `setPointerCapture` garante que o movimento continue chegando quando o
+     ponteiro sai do canvas (arrasto longo). */
+  useEffect(() => {
+    const el = gl.domElement
+    const { yawPerPixel, dragThresholdPx, yawLimitDeg } = cinemaConfig.viewer.look
+    const limit = THREE.MathUtils.degToRad(yawLimitDeg)
+    let pointerId: number | null = null
+    let startX = 0
+    let startY = 0
+
+    const setYaw = (v: number) => useCinemaStore.getState().setLookYaw(v)
+
+    const onDown = (e: PointerEvent) => {
+      /* Zera sempre — inclusive na vista de cima: a bandeira é do *último*
+         gesto e um arrasto antigo não pode engolir o clique seguinte. */
+      lookGesture.moved = false
+      /* Sem poltrona escolhida não há giro: nem a bandeira importa nem o
+         clique de seleção é afetado. */
+      if (!useCinemaStore.getState().selected) return
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      pointerId = e.pointerId
+      startX = e.clientX
+      startY = e.clientY
+      lookGesture.dragging = true
+      el.setPointerCapture(e.pointerId)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (pointerId !== e.pointerId) return
+      const dx = e.clientX - startX
+      const dy = e.clientY - startY
+      if (!lookGesture.moved && Math.hypot(dx, dy) < dragThresholdPx) return
+      /* Ultrapassou o limiar: passou a ser arrasto, não clique. O deslocamento
+         vertical é ignorado — não há olhar para cima/baixo —, mas também conta
+         aqui para não virar clique acidental ao arrastar para baixo. */
+      lookGesture.moved = true
+      setYaw(THREE.MathUtils.clamp(dx * yawPerPixel, -limit, limit))
+    }
+
+    const onUp = (e: PointerEvent) => {
+      if (pointerId !== e.pointerId) return
+      pointerId = null
+      lookGesture.dragging = false
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+      /* Elástico: soltou, o alvo volta a zero e o olhar retorna para a tela. */
+      setYaw(0)
+    }
+
+    el.addEventListener('pointerdown', onDown)
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onUp)
+    el.addEventListener('pointercancel', onUp)
+    return () => {
+      el.removeEventListener('pointerdown', onDown)
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onUp)
+      el.removeEventListener('pointercancel', onUp)
+    }
+  }, [gl])
+
+  /* Teclado, toque e reset ao trocar de poltrona. */
+  useEffect(() => {
+    /* Trocou de poltrona (ou saiu da etapa): solta a entrada mantida e
+       devolve o alvo a zero — a mola faz o retorno suave até a tela. */
+    releaseHold()
+    /* Com poltrona escolhida o toque gira em vez de rolar a página — fora
+       dela, o canvas volta a deixar a página rolar normalmente. */
+    gl.domElement.style.touchAction = selected ? 'none' : ''
+    if (!selected) return
+
+    const pressed = new Set<string>()
+    const isArrow = (key: string) => key === 'ArrowLeft' || key === 'ArrowRight'
+    /* Segurar a seta varre devagar até o limite (a mesma varredura dos
+       botões ‹ ›); soltar devolve para a origem. Setas opostas se anulam. */
+    const sync = () => {
+      const dir =
+        pressed.has('ArrowLeft') === pressed.has('ArrowRight')
+          ? 0
+          : pressed.has('ArrowLeft') ? LOOK_LEFT : LOOK_RIGHT
+      if (dir === 0) releaseHold()
+      else pressHold(dir)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isArrow(e.key)) return
+      const el = e.target as HTMLElement | null
+      if (el?.closest('input,textarea,select,[contenteditable]')) return
+      e.preventDefault()
+      pressed.add(e.key)
+      sync()
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!isArrow(e.key)) return
+      pressed.delete(e.key)
+      sync()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      gl.domElement.style.touchAction = ''
+      releaseHold()
+    }
+  }, [gl, selected])
+
+  return null
+}
+
+/**
+ * Botões ‹ › do canto da prévia: o mesmo giro do arrasto, para quem não quer
+ * (ou não consegue) arrastar sobre a cena.
+ *
+ * Segurar **não pula** para o limite: o alvo é rampado devagar
+ * (`holdRampSpeed`, no `CameraRig`) até chegar ao fim do lado, e fica parado
+ * lá. Soltar devolve o alvo a zero e a mola faz o retorno elástico suave até
+ * a tela — o mesmo caminho das setas ←/→.
+ */
+function LookButtons() {
+  const selected = useCinemaStore(s => s.selected)
+
+  const hold = (dir: number) => ({
+    onPointerDown: () => pressHold(dir),
+    onPointerUp: releaseHold,
+    onPointerLeave: releaseHold,
+    onPointerCancel: releaseHold,
+    /* Ativação por teclado no botão focado (Enter/espaço) varre igual. */
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      pressHold(dir)
+    },
+    onKeyUp: (e: ReactKeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      releaseHold()
+    },
+  })
+
+  return (
+    <div className="look-controls">
+      <button
+        type="button"
+        className="look-btn"
+        disabled={!selected}
+        aria-label="Olhar para a esquerda"
+        title="Olhar para a esquerda (←)"
+        {...hold(LOOK_LEFT)}
+      >
+        <ChevronLeft size={17} />
+      </button>
+      <button
+        type="button"
+        className="look-btn"
+        disabled={!selected}
+        aria-label="Olhar para a direita"
+        title="Olhar para a direita (→)"
+        {...hold(LOOK_RIGHT)}
+      >
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  )
 }
 
 /**
@@ -191,7 +491,9 @@ function CameraRig() {
 function Floor() {
   const spacing = cinemaConfig.floor.rowSpacing
   const halfWidth = cinemaConfig.room.halfWidth
-  const rowCount = ROWS.length
+  /* Fileiras da sala ativa (inclui a faixa de corredor, que só ocupa
+     posição na sequência de degraus). */
+  const rowCount = useCinemaStore(s => s.layout.rows).length
 
   const steps = useMemo(() => {
     const list: Array<{ z: number; depth: number; height: number }> = []
@@ -227,13 +529,20 @@ function Floor() {
 function Auditorium() {
   return <>
     <color attach="background" args={['#090b10']} />
-    <fog attach="fog" args={['#090b10', 18, 46]} />
+    {/* Nevoeiro afasta o fundo do quadro. Na vista de cima a câmera fica a
+        ~33 m da tela, então o alcance precisa ser maior que o da vista da
+        poltrona (onde nada passa de ~21 m) para a tela não sumir. */}
+    <fog attach="fog" args={['#090b10', 24, 75]} />
     <ambientLight intensity={0.7} />
     <spotLight position={[0,9,-7]} angle={0.75} penumbra={0.8} intensity={95} color="#dce8ff" castShadow />
     <pointLight position={[0,3,-8.6]} intensity={16} color="#719dff" />
     <Floor />
     <mesh position={[0,3.1,-10.8]}><boxGeometry args={[17.4,7.1,0.35]} /><meshStandardMaterial color="#242630" roughness={0.8} /></mesh>
-    <mesh position={[0,3.45,-10.58]}><planeGeometry args={[13.4,5.65]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    <mesh position={[cinemaConfig.room.screenPosition.x, cinemaConfig.room.screenPosition.y, cinemaConfig.room.screenPosition.z]}><planeGeometry args={[cinemaConfig.room.screenSize.width, cinemaConfig.room.screenSize.height]} /><meshBasicMaterial color="#d9e4f2" /></mesh>
+    {/* Trailer do filme no telão: iframe do YouTube projetado no plano da
+        tela. Monta com a sala, então já roda ao entrar na etapa de assentos,
+        sem exigir a escolha de uma poltrona. */}
+    <ScreenTrailer />
     <mesh position={[0,0.3,-10.3]}><boxGeometry args={[17.4,0.45,0.6]} /><meshStandardMaterial color="#4b252d" /></mesh>
     {/* Poltronas do modelo GLB. Enquanto o arquivo carrega a sala fica sem
         poltronas (o download já começou no boot); se ele falhar, valem as
@@ -243,12 +552,17 @@ function Auditorium() {
         <ModelSeats />
       </Suspense>
     </ModelFallback>
-    {/* Paredes altas o bastante para cobrir a última fileira (2,47 m) */}
+    {/* Paredes altas o bastante para cobrir a última fileira (2,64 m) */}
     {[-8.6,8.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
     <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
+    <LookInput />
     <CameraRig />
   </>
 }
 export default function CinemaScene() {
-  return <div className="scene-canvas"><Canvas shadows camera={{ position:[0,1.34,4.62], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div></div>
+  /* A câmera nasce já na vista de cima: o CinemaScene só monta ao entrar na
+     etapa de assentos, então não há voo de entrada — a prévia abre parada na
+     sala inteira e desce para a poltrona no primeiro clique. */
+  const { overviewPosition } = cinemaConfig.viewer
+  return <div className="scene-canvas"><Canvas shadows camera={{ position:[overviewPosition.x, overviewPosition.y, overviewPosition.z], fov:58 }} dpr={[1,1.7]}><Suspense fallback={null}><Auditorium /></Suspense></Canvas><div className="scene-vignette"/><div className="screen-label">TELA DO CINEMA</div><LookButtons /></div>
 }
