@@ -91,7 +91,10 @@ cd ../frontend && npm install && npm run dev   # terminal 2: site em :5173
    formato; clicar num filme entra na etapa de assentos.
 2. **Sala 3D** (`CinemaScene.tsx`) — a câmera abre na vista de cima da sala
    inteira; ao escolher uma poltrona, desce suavemente até a posição dos
-   olhos de quem vai sentar ali.
+   olhos de quem vai sentar ali. As laterais têm **arandelas up/down**
+   (`WallSconces.tsx`): caixa preta rente ao muro, leque de luz laranja
+   desenhado em shader e uma `pointLight` por luminária (o interruptor
+   `sconce.spill` no `cinemaConfig` desliga o derramamento real).
 3. **Trailer no telão** (`ScreenTrailer.tsx`) — um iframe do YouTube é
    projetado no plano da tela em 3D (o vídeo não pode virar textura WebGL por
    CORS; o `Html` do drei encaixa o CSS3D no telão). Roda mudo e em loop
@@ -233,6 +236,7 @@ cinevista-project/
 │       │   ├── MovieCatalog.tsx   # etapa 1: catálogo de filmes
 │       │   ├── SeatMap.tsx        # etapa 2: mapa 2D
 │       │   ├── CinemaScene.tsx    # sala 3D (câmera, poltronas, piso)
+│       │   ├── WallSconces.tsx    # arandelas das laterais (leque em shader)
 │       │   ├── ScreenTrailer.tsx  # trailer projetado no telão
 │       │   ├── AdminPanel.tsx     # painel admin (#/admin)
 │       │   └── Poster.tsx         # pôster com fallback

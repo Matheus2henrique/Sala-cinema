@@ -101,9 +101,53 @@ export const cinemaConfig = {
     screenSize: { width: 13.4, height: 5.65 },
     /** Meia-largura útil do piso (as poltronas chegam a ±7,92). */
     halfWidth: 8.6,
+    /**
+     * Espessura das paredes laterais. Elas são centradas em ±halfWidth, então
+     * a face que a sala enxerga fica em halfWidth − espessura/2 (±8,51 m) —
+     * é aí que as arandelas encostam.
+     */
+    wallThickness: 0.18,
     /** Início do piso plano frontal, atrás da tela. */
     frontFloorStartZ: -13,
     /** Fundo da sala, atrás da última fileira. */
     backZ: 13,
+  },
+
+  /**
+   * Arandelas de parede (up/down) das laterais do auditório: corpo preto
+   * rente ao muro e luz laranjada saindo das frestas de topo e base, como na
+   * foto de referência. Montadas por `components/WallSconces.tsx`.
+   *
+   * Só posições e cores moram aqui (regra do cabeçalho do arquivo); tamanhos
+   * de caixa e o shader do leque ficam no componente, único consumidor.
+   */
+  sconce: {
+    /** Altura do centro da luminária acima do piso, em metros. Acima do olhar
+     *  da última fileira (3,62 m) e abaixo do topo da parede (6 m). */
+    height: 4.2,
+    /** Z da primeira luminária de cada parede — a parede vai de −13,5 a 12,5. */
+    startZ: -11.5,
+    /** Luminárias por parede (a outra fileira é o espelho em X). */
+    count: 6,
+    /** Distância entre luminárias ao longo do Z, em metros. */
+    spacing: 4.3,
+    /** Opacidade máxima do leque de luz no muro (0 a 1). */
+    washOpacity: 0.7,
+    /**
+     * Uma `pointLight` por luminária: o derramamento de verdade sobre o muro,
+     * o vão entre poltronas e as poltronas vizinhas. Cada luz entra no shader
+     * de **todos** os materiais da sala — 12 não são de graça —, então este é
+     * o desligador se o FPS não acompanhar (o leque continua acendendo).
+     */
+    spill: true,
+    /** Intensidade dessa luz em candelas (three físico: cai com a distância²). */
+    spillIntensity: 1.2,
+    /** Corpo da caixa: preto quase absoluto, para continuar preto sob o
+     *  ambientLight de 0,7 da sala. */
+    bodyColor: '#0a0a0c',
+    /** Cor do leque de luz — o laranjado da foto. */
+    lightColor: '#ff8a3d',
+    /** Cor das frestas acesas: mais quente e mais clara que o leque. */
+    slotColor: '#ffb066',
   },
 } as const

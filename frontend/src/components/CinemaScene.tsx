@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Volume2, VolumeX } from 'lucide-react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import ScreenTrailer from '../components/ScreenTrailer'
+import WallSconces from '../components/WallSconces'
 import { type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
 import { cinemaConfig } from '../three/config/cinemaConfig'
@@ -548,6 +549,18 @@ function Floor() {
   </>
 }
 
+/**
+ * Casca da sala: as duas paredes laterais e a traseira compartilham altura e
+ * alinhamento em Z. As pontas das laterais (`WALL_BACK_Z`) é onde a traseira
+ * encosta — o canto fecha sem fresta e sem o comprimento ficar escrito duas
+ * vezes, que é a mesma regra de fonte única do `cinemaConfig`.
+ */
+const WALL_HEIGHT = 6
+const WALL_CENTER_Z = -0.5
+const WALL_LENGTH = 26
+/** Face de trás das laterais (z = 12,5 m): onde a parede traseira começa. */
+const WALL_BACK_Z = WALL_CENTER_Z + WALL_LENGTH / 2
+
 function Auditorium() {
   return <>
     <color attach="background" args={['#090b10']} />
@@ -574,8 +587,31 @@ function Auditorium() {
         <ModelSeats />
       </Suspense>
     </ModelFallback>
-    {/* Paredes altas o bastante para cobrir a última fileira (2,64 m) */}
-    {[-8.6,8.6].map(x => <mesh key={x} position={[x,3,-0.5]}><boxGeometry args={[0.18,6,26]} /><meshStandardMaterial color="#282a33" /></mesh>)}
+    {/* Paredes altas o bastante para cobrir a última fileira (2,64 m).
+        A parede é centrada em ±halfWidth, então a face que a sala enxerga
+        fica em halfWidth − wallThickness/2 — é aí que as arandelas encostam. */}
+    {[-1, 1].map(side => (
+      <mesh key={side} position={[side * cinemaConfig.room.halfWidth, WALL_HEIGHT / 2, WALL_CENTER_Z]}>
+        <boxGeometry args={[cinemaConfig.room.wallThickness, WALL_HEIGHT, WALL_LENGTH]} />
+        <meshStandardMaterial color="#282a33" />
+      </mesh>
+    ))}
+    {/* Parede traseira: fecha o vão atrás da última fileira — sem ela dá para
+        enxergar o fundo da sala aberto, tanto na vista de cima quanto olhando
+        de lado a partir das últimas fileiras. A face frontal encosta nas
+        pontas das laterais (WALL_BACK_Z) e a traseira chega até o fim do piso
+        (backZ), para não sobrar ladrilho espiando por trás na vista de cima. */}
+    <mesh position={[0, WALL_HEIGHT / 2, (WALL_BACK_Z + cinemaConfig.room.backZ) / 2]}>
+      <boxGeometry args={[
+        cinemaConfig.room.halfWidth * 2 + cinemaConfig.room.wallThickness,
+        WALL_HEIGHT,
+        cinemaConfig.room.backZ - WALL_BACK_Z,
+      ]} />
+      <meshStandardMaterial color="#282a33" />
+    </mesh>
+    {/* Arandelas up/down nas laterais: caixa preta rente ao muro e leque de
+        luz laranja para cima e para baixo (foto de referência). */}
+    <WallSconces />
     <ContactShadows position={[0,0.01,0]} opacity={0.32} scale={22} blur={2.8} far={8} />
     <LookInput />
     <CameraRig />
