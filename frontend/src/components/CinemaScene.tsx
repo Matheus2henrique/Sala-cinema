@@ -19,6 +19,7 @@ import {
   getSeatPosition,
   getViewerCameraPosition,
 } from '../three/utils/rowGeometry'
+import { getAisleRanges, splitFloorSegments } from '../three/utils/aisleGeometry'
 
 /* Geometrias compartilhadas por todas as poltronas (evita criar 269x a mesma forma) */
 const GEO = {
@@ -507,16 +508,39 @@ function LookButtons() {
 }
 
 /**
+ * Materiais do piso, compartilhados por todas as caixas (mesma regra de
+ * `GEO`/`DARK_MAT` lá em cima — não um material por degrau).
+ *
+ * `STAIR_MAT` é o carpete da faixa do corredor: mais claro que o piso
+ * `#171920` para a escada ler de longe, sem sair da paleta fria da sala.
+ */
+const FLOOR_MAT = new THREE.MeshStandardMaterial({ color: '#171920', roughness: 0.95 })
+const STAIR_MAT = new THREE.MeshStandardMaterial({ color: '#242833', roughness: 1 })
+const NOSING_MAT = new THREE.MeshStandardMaterial({ color: '#c9cede', roughness: 0.5 })
+const RISER_LED_MAT = new THREE.MeshStandardMaterial({
+  color: '#1a1206',
+  emissive: '#ff8a3d',
+  emissiveIntensity: 2.2,
+  roughness: 0.6,
+})
+
+/**
  * Piso em plataformas por fileira (Estratégia B do plano, seção 7):
  * piso frontal plano, um degrau por fileira e patamar do fundo.
  * A altura vem sempre de getRowHeight — mesma regra das poltronas e da câmera.
+ *
+ * Cada degrau é fatiado em X (`aisleGeometry`): onde falta poltrona na
+ * maioria das fileiras, a faixa vira escada — carpete próprio, listra de
+ * borda no topo e LED no espelho. O corte muda só a aparência: a elevação
+ * continua saindo de `getRowHeight`, nunca de uma conta de tan() nova.
  */
 function Floor() {
   const spacing = cinemaConfig.floor.rowSpacing
   const halfWidth = cinemaConfig.room.halfWidth
+  const layout = useCinemaStore(s => s.layout)
   /* Fileiras da sala ativa (inclui a faixa de corredor, que só ocupa
      posição na sequência de degraus). */
-  const rowCount = useCinemaStore(s => s.layout.rows).length
+  const rowCount = layout.rows.length
 
   const steps = useMemo(() => {
     const list: Array<{ z: number; depth: number; height: number }> = []
@@ -535,16 +559,57 @@ function Floor() {
     return list
   }, [rowCount, spacing])
 
+  /* Corte em X do vão do piso (±(halfWidth + 0,5), a largura da caixa de
+     antes): piso comum e faixas de escada. A mesma divisão serve para
+     todos os degraus — o corredor é uma faixa vertical fixa em X. */
+  const segments = useMemo(
+    () => splitFloorSegments(getAisleRanges(layout), -(halfWidth + 0.5), halfWidth + 0.5),
+    [layout, halfWidth],
+  )
+
   return <>
-    {steps.map((step, index) => {
+    {steps.flatMap((step, index) => {
       const top = Math.max(step.height, 0)
       const boxHeight = top + 0.1
-      return (
-        <mesh key={index} position={[0, top - boxHeight / 2, step.z]} receiveShadow>
-          <boxGeometry args={[halfWidth * 2 + 1, boxHeight, step.depth]} />
-          <meshStandardMaterial color="#171920" roughness={0.95} />
-        </mesh>
-      )
+      /* Espelho do degrau: quanto ele sobe em relação ao anterior. Zero no
+         piso frontal e no patamar do fundo — aí não há borda a acender. */
+      const riser = top - (index > 0 ? Math.max(steps[index - 1].height, 0) : 0)
+      const frontZ = step.z - step.depth / 2
+
+      return segments.map((segment, segmentIndex) => {
+        const width = segment.xMax - segment.xMin
+        const centerX = (segment.xMin + segment.xMax) / 2
+        const key = `step-${index}-${segmentIndex}`
+
+        if (!segment.aisle) {
+          return (
+            <mesh key={key} position={[centerX, top - boxHeight / 2, step.z]} material={FLOOR_MAT} receiveShadow>
+              <boxGeometry args={[width, boxHeight, step.depth]} />
+            </mesh>
+          )
+        }
+
+        return (
+          <group key={key}>
+            <mesh position={[centerX, top - boxHeight / 2, step.z]} material={STAIR_MAT} receiveShadow>
+              <boxGeometry args={[width, boxHeight, step.depth]} />
+            </mesh>
+            {riser > 0.001 && <>
+              {/* Listra de borda: topo do degrau, rente à aresta frontal. */}
+              <mesh position={[centerX, top + 0.01, frontZ + 0.03]}>
+                <boxGeometry args={[width, 0.02, 0.06]} />
+                <primitive object={NOSING_MAT} attach="material" />
+              </mesh>
+              {/* LED no espelho: face vertical entre o degrau anterior e
+                  este, recuado 5 mm para não encostar no piso. */}
+              <mesh position={[centerX, top - riser / 2, frontZ - 0.015]}>
+                <boxGeometry args={[width, Math.max(riser - 0.04, 0.02), 0.02]} />
+                <primitive object={RISER_LED_MAT} attach="material" />
+              </mesh>
+            </>}
+          </group>
+        )
+      })
     })}
   </>
 }

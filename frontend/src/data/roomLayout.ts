@@ -24,7 +24,17 @@ export type SeatLayoutRow = {
   seats: SeatLayoutSeat[]
 }
 
-export type SeatLayout = { rows: SeatLayoutRow[] }
+export type SeatLayout = {
+  rows: SeatLayoutRow[]
+  /**
+   * Colunas do mapa marcadas como escada (faixa vertical, da tela ao fundo).
+   * Campo opcional: layouts salvos antes disso não têm a lista e caem na
+   * detecção automática (coluna vazia na maioria das fileiras). Assim que o
+   * admin pinta uma escada no painel, a lista inteira é gravada aqui e a
+   * escada passa a ser 100% manual.
+   */
+  stairColumns?: number[]
+}
 
 /**
  * Layout padrão derivado do mapa mockado (`ROW_LAYOUT`/`SEATS`): é com ele

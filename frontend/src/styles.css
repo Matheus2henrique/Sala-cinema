@@ -58,6 +58,9 @@
 .map-wrap .row-label{grid-column:1;grid-row:1;font-size:clamp(7px,2cqw,9px);color:#858995;text-align:left;padding-left:2px}
 .map-wrap .seat-row.aisle{min-height:11px}
 .map-wrap .seat-row.aisle i{grid-column:2/-1;grid-row:1;height:3px;border-radius:3px;background:repeating-linear-gradient(90deg,#333641 0 9px,transparent 9px 17px)}
+/* Faixa da escada (corredor vertical): degraus empilhados atrás das
+   células vazias, na mesma altura do seat-dot para a coluna alinhar. */
+.map-wrap .stair-cell{grid-row:1;height:clamp(11px,3.7cqw,18px);border-radius:3px;background:repeating-linear-gradient(180deg,#3b4256 0 3px,#1d212c 3px 6px);box-shadow:inset 0 0 0 1px #2a2f3d}
 .map-wrap .seat-dot{grid-row:1;width:100%;height:clamp(11px,3.7cqw,18px);min-width:0;max-width:none;padding:0;overflow:hidden;display:grid;place-items:center;line-height:1;font:700 clamp(5px,1.7cqw,8px) 'DM Sans';letter-spacing:0;color:#15161c;background:#f1f1f4;border:1px solid #ffffff;border-radius:4px 4px 3px 3px;cursor:pointer;box-shadow:inset 0 -3px 0 #00000014;transition:transform .16s,background .16s,border-color .16s,box-shadow .16s}
 .map-wrap .seat-dot:after{display:none}
 .map-wrap .seat-dot:hover:not(:disabled){transform:translateY(-2px);background:#ffffff}
@@ -75,6 +78,7 @@
 .map-wrap .dot.chosen{background:#d8384f}
 .map-wrap .dot.occupied{background:#454650}
 .map-wrap .dot.wheelchair{background:#2f6fd0;border-radius:50%}
+.map-wrap .dot.stair{background:repeating-linear-gradient(180deg,#3b4256 0 3px,#1d212c 3px 6px)}
 /* Abaixo de 600px o mapa NÃO recebe medidas fixas: as regras fluidas (cqw)
    já encolhem poltrona, fonte e espaçamento junto com o painel. */
 
@@ -182,6 +186,12 @@
 .admin-seat-grid.mode-grid .admin-seat-dot{cursor:pointer}
 .admin-seat-grid.mode-grid .admin-seat-dot:hover{background:#e54257;border-color:#ff9aa8;color:#fff;box-shadow:0 0 9px #d8384f66}
 .admin-seat-grid.mode-grid .admin-seat-dot.occupied:hover{background:#4a4c57;border-color:#6b6e7a;color:#c9cad0;box-shadow:none}
+
+/* ---- Modo escada: a coluna inteira vira faixa de degrau (mesma paleta
+       do piso 3D — carpete #242833, listra de borda #c9cede no topo) ---- */
+.admin-seat-slot.is-stair,.admin-seat-dot.is-stair{opacity:1;background:#242833;border:1px solid #3a4152;border-top:2px solid #c9cede;color:#c9cede;box-shadow:none}
+.admin-seat-grid.mode-stair .admin-seat-slot,.admin-seat-grid.mode-stair .admin-seat-dot{cursor:pointer;opacity:1}
+.admin-seat-grid.mode-stair .admin-seat-slot:hover,.admin-seat-grid.mode-stair .admin-seat-dot:hover{transform:translateY(-2px);background:#2b3140;border-color:#7f88a3;color:#e6e9f2;box-shadow:0 0 8px #c9cede33}
 
 @media(max-width:760px){
 .admin-fields{grid-template-columns:1fr}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
+import { getStairColumns } from '../three/utils/aisleGeometry'
 
 const KIND_LABEL: Record<Seat['kind'], string> = {
   standard: 'Padrão',
@@ -47,7 +48,8 @@ function SeatButton({ seat, chosen, numbers, onSelect }: { seat: Seat; chosen: b
 export default function SeatMap() {
   const selected = useCinemaStore(s => s.selected)
   const setSelected = useCinemaStore(s => s.setSelected)
-  const rows = useCinemaStore(s => s.layout.rows)
+  const layout = useCinemaStore(s => s.layout)
+  const rows = layout.rows
   const seats = useCinemaStore(s => s.seats)
   const [numbers, setNumbers] = useState(false)
 
@@ -66,6 +68,13 @@ export default function SeatMap() {
     for (const list of map.values()) list.sort((a, b) => a.mapColumn - b.mapColumn)
     return map
   }, [seats])
+
+  /* Colunas de escada — a MESMA fonte da escada 3D: a lista pintada no
+     painel admin (`stairColumns`) ou, em layout antigo, a detecção automática
+     (coluna vazia na maioria das fileiras). A faixa é renderizada antes
+     das poltronas, então onde existe poltrona ela fica coberta: o degrau
+     aparece no mapa exatamente onde falta assento. */
+  const stairColumns = useMemo(() => getStairColumns(layout), [layout])
 
   return (
     <div className="map-wrap">
@@ -95,6 +104,16 @@ export default function SeatMap() {
         ) : (
           <div className="seat-row" key={`${row.label}-${index}`}>
             <span className="row-label">{row.label}</span>
+            {/* Faixa da escada atrás das poltronas (aria-hidden: é pintura,
+                não conteúdo — a célula vazia continua sem botão). */}
+            {[...stairColumns].map(column => (
+              <i
+                key={`stair-${column}`}
+                className="stair-cell"
+                aria-hidden="true"
+                style={{ gridColumn: column + 1 }}
+              />
+            ))}
             {(seatsByRow.get(row.label) ?? []).map(seat => (
               <SeatButton key={seat.id} seat={seat} chosen={selected === seat.id} numbers={numbers} onSelect={setSelected} />
             ))}
@@ -110,6 +129,7 @@ export default function SeatMap() {
         <span><i className="dot chosen"/> Selecionado</span>
         <span><i className="dot vip"/> VIP</span>
         <span><i className="dot wheelchair"/> Acessível</span>
+        <span><i className="dot stair"/> Escada</span>
       </div>
     </div>
   )
