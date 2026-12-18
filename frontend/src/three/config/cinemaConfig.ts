@@ -33,17 +33,36 @@ export const cinemaConfig = {
     overviewTarget: { x: 0, y: 2, z: -3 },
 
     /**
-     * Giro do olhar (yaw) com uma poltrona escolhida: o usuário arrasta sobre
-     * a cena, segura os botões ‹ › ou as setas ←/→ para olhar para os lados.
-     * Só há giro — nunca para cima/baixo — e o alvo sempre volta a zero ao
-     * soltar: **comportamento elástico**, sem estado persistente. A posição da
-     * câmera continua sendo a da poltrona; gira apenas a cabeça.
+     * Giro do olhar (yaw). **Só há giro horizontal — nunca para cima/baixo.**
+     *
+     * - **Com poltrona escolhida**: o usuário arrasta sobre a cena, segura os
+     *   botões ‹ › ou as setas ←/→ para olhar para os lados. A posição da
+     *   câmera continua sendo a da poltrona; gira apenas a cabeça. O alvo
+     *   sempre volta a zero ao soltar: **comportamento elástico**, sem estado
+     *   persistente.
+     * - **Na vista de cima** (nenhuma poltrona escolhida): o mesmo yaw vira
+     *   uma **órbita** — a câmera circula em torno do centro da sala na mesma
+     *   altura e na mesma inclinação, até as poltronas de frente. Ao soltar:
+     *   chegou a `overviewYawLimitDeg` → aquilo vira a nova **base** (fica
+     *   parada lá); chegou a menos → volta elástico para a base atual. Só
+     *   isso: dá para girar, mas nunca olhar para baixo ou para outro ângulo.
      */
     look: {
-      /** Limite do giro em relação à tela, em graus (±90 = olhando de lado). */
+      /** Limite do giro com poltrona escolhida, em graus (±90 = olhando de lado). */
       yawLimitDeg: 90,
-      /** Radianos de giro por pixel arrastado (314 px percorrem os 90°). */
+      /** Radianos de giro por pixel arrastado com poltrona (314 px = 90°). */
       yawPerPixel: 0.005,
+      /**
+       * Limite da **órbita** na vista de cima, em graus. 180° = meia volta:
+       * a câmera passa para o lado da tela e vê as poltronas de frente — é o
+       * fim do alcance e, ao ser alcançado, vira a nova base do giro.
+       */
+      overviewYawLimitDeg: 180,
+      /**
+       * Radianos por pixel na vista de cima — **dobro** da sensibilidade da
+       * poltrona (314 px percorrem os 180°), porque o caminho é o dobro.
+       */
+      overviewYawPerPixel: 0.01,
       /**
        * Frequência angular ω da **mola criticamente amortecida** do olhar, em
        * rad/s. Com entrada (arrasto/botão/seta) vale `followOmega` — quanto
@@ -62,7 +81,8 @@ export const cinemaConfig = {
        * Velocidade da **varredura** quando a entrada fica mantida — botão ‹ ›
        * ou seta ←/→ segurados —, em rad/s. O alvo anda devagar até o limite
        * (1,0 rad/s = 90° em ~1,6 s) em vez de pular; ao soltar, volta
-       * elástico para a origem. O arrasto não usa isto: ele é direto.
+       * elástico para a origem (poltrona) ou para a base atual (vista de
+       * cima). O arrasto não usa isto: ele é direto.
        */
       holdRampSpeed: 1.0,
       /** Distância mínima de arrasto para contar como giro e não como clique. */

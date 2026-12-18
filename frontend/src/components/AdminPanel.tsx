@@ -24,7 +24,7 @@ import {
 } from '../api/rooms'
 import { defaultSeatLayout, renumberRow, type SeatLayout, type SeatLayoutSeat } from '../data/roomLayout'
 import { MAP_COLUMNS } from '../data/seats'
-import { getStairColumns } from '../three/utils/aisleGeometry'
+import { getStairColumnsForRow } from '../three/utils/aisleGeometry'
 import { useCinemaStore } from '../store/useCinemaStore'
 
 /**
@@ -174,23 +174,26 @@ export default function AdminPanel() {
   }
 
   /**
-   * Alterna a coluna como escada (clique de novo tira). A escada é a coluna
-   * inteira, da tela ao fundo — mesmo recorte que o piso 3D usa.
+   * Alterna UM espaço (fileira × coluna) como escada — não a coluna inteira.
+   * Clique põe, clique de novo tira; só aquele espaço muda.
    *
-   * Na primeira troca a lista efetiva (manual ou detectada) é materializada
-   * em `stairColumns`: a partir daí a escada é 100% manual, sem a detecção
-   * automática voltar a mexer no que o admin escolheu.
+   * Na primeira pintura da fileira a lista efetiva dela (manual, legada ou
+   * detectada) é materializada em `row.stair`: a partir daí aquela fileira
+   * é 100% manual, sem a detecção automática voltar a mexer no que o admin
+   * escolheu. A fileira guarda a própria lista, então reordenar no admin
+   * leva a escada junto.
    */
-  const toggleStair = (column: number) => {
+  const toggleStair = (rowIndex: number, mapColumn: number) => {
     setDraft(current => {
       if (!current) return current
-      const next = new Set(getStairColumns(current.layout))
-      if (next.has(column)) next.delete(column)
-      else next.add(column)
-      return {
-        ...current,
-        layout: { ...current.layout, stairColumns: [...next].sort((a, b) => a - b) },
-      }
+      const rows = current.layout.rows.map((row, index) => {
+        if (index !== rowIndex) return row
+        const next = new Set(getStairColumnsForRow(current.layout, index))
+        if (next.has(mapColumn)) next.delete(mapColumn)
+        else next.add(mapColumn)
+        return { ...row, stair: [...next].sort((a, b) => a - b) }
+      })
+      return { ...current, layout: { ...current.layout, rows } }
     })
   }
 
@@ -434,7 +437,7 @@ type EditorProps = {
   onToggleSeat: (rowIndex: number, seatIndex: number, vip: boolean) => void
   onAddSeat: (rowIndex: number, mapColumn: number) => void
   onRemoveSeat: (rowIndex: number, mapColumn: number) => void
-  onToggleStair: (mapColumn: number) => void
+  onToggleStair: (rowIndex: number, mapColumn: number) => void
   onDragState: (from: number | null, over: number | null) => void
   onSave: () => void
   onClose: () => void
@@ -445,8 +448,8 @@ type EditorProps = {
  * - `block`: clique numa poltrona alterna indisponível (bloqueio manual);
  * - `grid`: clique numa poltrona a REMOVER da sala; clique no `+` de uma
  *   célula vazia ADICIONA poltrona naquela coluna;
- * - `stair`: clique em qualquer célula ALTERNA a coluna inteira como escada
- *   (faixa vertical da tela ao fundo — a mesma que vira degrau no 3D).
+ * - `stair`: clique num espaço (célula) ALTERNA escada naquele espaço
+ *   exato — fileira a fileira, sem levar a coluna inteira junto.
  * Em `block`/`grid`, Shift+clique alterna VIP.
  */
 type SeatMode = 'block' | 'grid' | 'stair'
@@ -471,9 +474,11 @@ function AdminEditor({
   const posterPreview = draft.poster.trim() || null
   /* Guarda a URL que falhou: muda o texto → volta a tentar mostrar. */
   const [posterError, setPosterError] = useState<string | null>(null)
-  /* Colunas de escada efetivas (lista manual ou detecção automática) — o
-     modo `stair` pinta e apaga exatamente o que a sala 3D desenha. */
-  const stairColumns = getStairColumns(draft.layout)
+  /* Espaços de escada por fileira (lista manual ou detecção automática) —
+     o modo `stair` pinta e apaga exatamente o que a sala 3D desenha. */
+  const stairByRow = draft.layout.rows.map((_, rowIndex) =>
+    getStairColumnsForRow(draft.layout, rowIndex),
+  )
 
   return (
     <div className="admin-editor">
@@ -611,7 +616,7 @@ function AdminEditor({
             ? 'Clique numa poltrona para marcá-la indisponível (clique de novo para liberar).'
             : mode === 'grid'
               ? 'Clique numa poltrona para REMOVÊ-la da sala. Clique no + de uma célula vazia para ADICIONAR poltrona naquele lugar.'
-              : 'Clique numa coluna para virar ESCADA (clique de novo para tirar). A escada ocupa a coluna inteira, da tela ao fundo.'}
+              : 'Clique num espaço para virar ESCADA (clique de novo para tirar). Só aquele espaço muda — a coluna inteira não.'}
         </p>
       </div>
 
@@ -641,12 +646,12 @@ function AdminEditor({
               {row.aisle ? (
                 <span className="admin-row-aisle">corredor</span>
               ) : mode === 'stair' ? (
-                /* Modo escada: clicar em qualquer célula alterna a COLUNA
-                   inteira — mesma faixa vertical que o piso 3D e o mapa 2D
-                   desenham. Poltrona na coluna continua sendo poltrona (o
-                   assento fica em cima da faixa), só a coluna é que muda. */
+                /* Modo escada: clicar num espaço alterna SÓ AQUELA célula
+                   (fileira × coluna) — mesma pintura que o piso 3D e o
+                   mapa 2D desenham. Poltrona na célula continua poltrona:
+                   se a escada já estava, o assento fica em cima da faixa. */
                 Array.from({ length: MAP_COLUMNS }, (_, index) => index + 1).map(column => {
-                  const isStair = stairColumns.has(column)
+                  const isStair = (stairByRow[rowIndex] ?? new Set<number>()).has(column)
                   const seat = row.seats.find(candidate => candidate.mapColumn === column)
                   if (seat) {
                     return (
@@ -656,9 +661,9 @@ function AdminEditor({
                         stair={isStair}
                         title={
                           `${row.label}${String(seat.number).padStart(2, '0')} — clique para ` +
-                          (isStair ? 'tirar a escada desta coluna' : 'transformar a coluna em escada')
+                          (isStair ? 'tirar a escada de baixo desta poltrona' : 'por escada neste espaço')
                         }
-                        onClick={() => onToggleStair(column)}
+                        onClick={() => onToggleStair(rowIndex, column)}
                       />
                     )
                   }
@@ -669,10 +674,10 @@ function AdminEditor({
                       className={`admin-seat-slot${isStair ? ' is-stair' : ''}`}
                       style={{ gridColumn: column }}
                       title={
-                        `Coluna ${column} da fileira ${row.label} — clique para ` +
+                        `Espaço coluna ${column} da fileira ${row.label} — clique para ` +
                         (isStair ? 'tirar a escada' : 'transformar em escada')
                       }
-                      onClick={() => onToggleStair(column)}
+                      onClick={() => onToggleStair(rowIndex, column)}
                     />
                   )
                 })

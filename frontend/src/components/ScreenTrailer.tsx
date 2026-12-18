@@ -1,4 +1,5 @@
 import { Html } from '@react-three/drei'
+import { useFrame } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
 import { MOVIES, getMovie } from '../data/movies'
@@ -260,6 +261,20 @@ export default function ScreenTrailer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [soundOn, setSoundOn])
 
+  /* Trás do plano da tela (a órbita da vista de cima chega lá a 180°): o
+     `Html` é DOM e **ignora profundidade** — de costas, o vídeo apareceria
+     espelhado flutuando sobre a sala. Some com o critério físico de quem
+     está atrás do telão: a câmera passou para o outro lado do plano. A
+     classe `off` é alternada direto no nó a cada frame, sem re-renderizar o
+     React; o CSS faz o fade. */
+  const trailerFrameRef = useRef<HTMLDivElement>(null)
+  useFrame(({ camera }) => {
+    trailerFrameRef.current?.classList.toggle(
+      'off',
+      camera.position.z < cinemaConfig.room.screenPosition.z,
+    )
+  })
+
   /* Trailer de referência: o iframe "burro" que nasce no ar e só sai
      quando o player comandável confirma que está tocando. `enablejsapi=1`
      é o que o faz ouvir os comandos por `postMessage` — é por aí que o som
@@ -276,7 +291,7 @@ export default function ScreenTrailer() {
   const { x, y, z } = cinemaConfig.room.screenPosition
   return (
     <Html position={[x, y, z]} transform distanceFactor={DISTANCE_FACTOR}>
-      <div className="trailer-frame" style={{ width: CSS_WIDTH, height: CSS_HEIGHT }}>
+      <div ref={trailerFrameRef} className="trailer-frame" style={{ width: CSS_WIDTH, height: CSS_HEIGHT }}>
         {/* Container permanente: abriga o iframe (React) e o host do player
             (adotado pelo YouTube). O iframe fica até o PLAYING confirmar. */}
         <div ref={containerRef} className="trailer-host">

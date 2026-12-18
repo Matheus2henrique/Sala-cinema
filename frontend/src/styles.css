@@ -88,7 +88,8 @@
 .waiting-status{color:#8a8d98;letter-spacing:.1em}
 
 /* ---- Trailer no telão (player comandável + botão de som) ---- */
-.trailer-frame{position:relative;background:#000;overflow:hidden}
+.trailer-frame{position:relative;background:#000;overflow:hidden;transition:opacity .3s ease}
+.trailer-frame.off{opacity:0;pointer-events:none}
 .trailer-host{position:absolute;inset:0}
 .trailer-host iframe{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;border:0}
 .trailer-sound-btn{position:absolute;right:16px;bottom:14px;z-index:2;display:inline-flex;align-items:center;gap:8px;font:700 13px 'DM Sans';letter-spacing:.08em;color:#f3c0cb;background:#160d11e6;border:1px solid #723344;border-radius:24px;padding:9px 15px;cursor:pointer;box-shadow:0 6px 18px #00000088;backdrop-filter:blur(3px);transition:background .2s,border-color .2s,transform .2s,color .2s}

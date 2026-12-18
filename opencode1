@@ -1,0 +1,2 @@
+pkill -f opencode || true
+NODE_EXTRA_CA_CERTS="$HOME/ca-completo.pem" SSL_CERT_FILE="$HOME/ca-completo.pem" opencode

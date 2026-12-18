@@ -6,8 +6,8 @@ const NODE_CUSHION = 'cinema-seat_seat_left'
 const NODE_EXTRA = 'cinema-seat_seat_right'
 
 /* O `useGLTF` fica em cache global e o mesmo Object3D pode ser montado mais
-   de uma vez (StrictMode, remontagem da sala). Marcar evita recortar duas
-   vezes e deslocar a almofada para fora do lugar. */
+   de uma vez (StrictMode, remontagem da sala). Marcar evita refazer o
+   recorte no objeto já montado. */
 const done = new WeakSet<THREE.Object3D>()
 
 /**
@@ -22,7 +22,7 @@ const done = new WeakSet<THREE.Object3D>()
  *  - `body` (quadro + encostos + pés) passa por um recorte por triângulo
  *    que remove os pés/braços das poltronas externas, o encosto e o assento
  *    do vizinho e o trilho de base que atravessa a peça;
- *  - `seat_left` é deslocado de −0,56 m para +0,56 m e vira a almofada
+ *  - `seat_left` é deslocado de −0,56 m para 0 e vira a almofada
  *    central;
  *  - `seat_right` é descartado;
  *  - `seat_middle` é mantido como painel do encosto.
@@ -45,10 +45,14 @@ export function buildSingleSeat(root: THREE.Object3D): THREE.Group {
 
   const cushion = root.getObjectByName(NODE_CUSHION)
   if (cushion) {
-    /* Vem em x = −0,56 (poltrona esquerda do módulo); |x| leva a +0,56,
-       centrando a almofada na peça extraída, e mantém a operação estável
-       caso o cache do useGLTF seja reutilizado. */
-    cushion.position.x = Math.abs(cushion.position.x)
+    /* Vem em x = −0,56 (poltrona esquerda do módulo), mas o corpo extraído
+       fica centrado em 0 — o recorte é simétrico. `Math.abs` levava a +0,56,
+       que é a vaga do vizinho: com a rotação de π da montagem isso virava
+       −0,72 m, um passo de poltrona inteiro para a esquerda, e a almofada
+       flutuava no buraco ao lado (escada ou poltrona removida) enquanto o
+       fim do bloco ficava sem almofada. Atribuir 0 centra na peça e é
+       estável para o cache do useGLTF. */
+    cushion.position.x = 0
   }
 
   /* Nada de guardar o material em `userData`: `Object3D.copy()` faz

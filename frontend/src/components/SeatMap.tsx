@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type Seat } from '../data/seats'
 import { useCinemaStore } from '../store/useCinemaStore'
-import { getStairColumns } from '../three/utils/aisleGeometry'
+import { getStairColumnsForRow } from '../three/utils/aisleGeometry'
 
 const KIND_LABEL: Record<Seat['kind'], string> = {
   standard: 'Padrão',
@@ -69,12 +69,15 @@ export default function SeatMap() {
     return map
   }, [seats])
 
-  /* Colunas de escada — a MESMA fonte da escada 3D: a lista pintada no
-     painel admin (`stairColumns`) ou, em layout antigo, a detecção automática
-     (coluna vazia na maioria das fileiras). A faixa é renderizada antes
-     das poltronas, então onde existe poltrona ela fica coberta: o degrau
-     aparece no mapa exatamente onde falta assento. */
-  const stairColumns = useMemo(() => getStairColumns(layout), [layout])
+  /* Espaços de escada POR FILEIRA — a MESMA fonte da escada 3D: o que o
+     admin pintou célula a célula (`row.stair`) ou, em layout antigo, a
+     detecção automática (coluna vazia na maioria das fileiras). A faixa é
+     renderizada antes das poltronas, então onde existe poltrona ela fica
+     coberta: o degrau aparece no mapa exatamente onde falta assento. */
+  const stairByRow = useMemo(
+    () => rows.map((_, rowIndex) => getStairColumnsForRow(layout, rowIndex)),
+    [layout, rows],
+  )
 
   return (
     <div className="map-wrap">
@@ -95,30 +98,35 @@ export default function SeatMap() {
       </div>
 
       <div className="seat-grid">
-        {displayRows.map((row, index) => row.aisle ? (
-          /* Fileira de corredor: sem poltronas, só a faixa tracejada */
-          <div className="seat-row aisle" key={`aisle-${index}`} aria-hidden="true">
-            <span className="row-label" />
-            <i />
-          </div>
-        ) : (
-          <div className="seat-row" key={`${row.label}-${index}`}>
-            <span className="row-label">{row.label}</span>
-            {/* Faixa da escada atrás das poltronas (aria-hidden: é pintura,
-                não conteúdo — a célula vazia continua sem botão). */}
-            {[...stairColumns].map(column => (
-              <i
-                key={`stair-${column}`}
-                className="stair-cell"
-                aria-hidden="true"
-                style={{ gridColumn: column + 1 }}
-              />
-            ))}
-            {(seatsByRow.get(row.label) ?? []).map(seat => (
-              <SeatButton key={seat.id} seat={seat} chosen={selected === seat.id} numbers={numbers} onSelect={setSelected} />
-            ))}
-          </div>
-        ))}
+        {displayRows.map((row, index) => {
+          /* `index` é a posição de exibição (de trás p/ frente); a pintura
+             da escada é por fileira do layout (ordem da frente p/ fundo). */
+          const rowIndex = rows.length - 1 - index
+          return row.aisle ? (
+            /* Fileira de corredor: sem poltronas, só a faixa tracejada */
+            <div className="seat-row aisle" key={`aisle-${index}`} aria-hidden="true">
+              <span className="row-label" />
+              <i />
+            </div>
+          ) : (
+            <div className="seat-row" key={`${row.label}-${index}`}>
+              <span className="row-label">{row.label}</span>
+              {/* Faixa da escada atrás das poltronas (aria-hidden: é pintura,
+                  não conteúdo — a célula vazia continua sem botão). */}
+              {[...(stairByRow[rowIndex] ?? [])].map(column => (
+                <i
+                  key={`stair-${column}`}
+                  className="stair-cell"
+                  aria-hidden="true"
+                  style={{ gridColumn: column + 1 }}
+                />
+              ))}
+              {(seatsByRow.get(row.label) ?? []).map(seat => (
+                <SeatButton key={seat.id} seat={seat} chosen={selected === seat.id} numbers={numbers} onSelect={setSelected} />
+              ))}
+            </div>
+          )
+        })}
       </div>
 
       <div className="map-screen"><span>TELA</span></div>

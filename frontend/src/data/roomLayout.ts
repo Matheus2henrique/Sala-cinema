@@ -22,16 +22,21 @@ export type SeatLayoutRow = {
   /** Fileira de corredor: ocupa uma posição na ordem, sem poltronas. */
   aisle: boolean
   seats: SeatLayoutSeat[]
+  /**
+   * Colunas de escada desta fileira — os espaços que o admin pintou no modo
+   * "Adicionar escada". Cada célula é independente: pintar um espaço não
+   * muda o resto da coluna. Opcional: fileira ainda não pintada cai nas
+   * fontes antigas (ver `getStairColumnsForRow`).
+   */
+  stair?: number[]
 }
 
 export type SeatLayout = {
   rows: SeatLayoutRow[]
   /**
-   * Colunas do mapa marcadas como escada (faixa vertical, da tela ao fundo).
-   * Campo opcional: layouts salvos antes disso não têm a lista e caem na
-   * detecção automática (coluna vazia na maioria das fileiras). Assim que o
-   * admin pinta uma escada no painel, a lista inteira é gravada aqui e a
-   * escada passa a ser 100% manual.
+   * @deprecated Versão anterior do botão de escada, que marcava a coluna
+   * inteira. Mantida só como fonte para layouts já salvos com ela; novas
+   * marcações saem por `SeatLayoutRow.stair` (espaço a espaço).
    */
   stairColumns?: number[]
 }
